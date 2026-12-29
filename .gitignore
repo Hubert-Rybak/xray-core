@@ -1,0 +1,16 @@
+.blood/
+*.exe
+*.dll
+*.pdb
+*.lib
+*.exp
+*.o
+*.obj
+/xray
+/build/
+/dist/
+/reports/
+__pycache__/
+
+/examples/**/bin/
+/examples/**/obj/

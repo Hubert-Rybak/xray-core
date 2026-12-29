@@ -1,0 +1,108 @@
+name: Xray
+on:
+  push:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: xray-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  map:
+    # Private tool access is configured for trusted, same-repository branches.
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    outputs:
+      url: ${{ steps.upload.outputs.artifact-url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: app
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check pinned tool revisions
+        env:
+          CORE: ${{ vars.XRAY_CORE_REF }}
+          CSHARP: ${{ vars.XRAY_CSHARP_REF }}
+        run: |
+          [[ $CORE =~ ^[0-9a-f]{40}$ && $CSHARP =~ ^[0-9a-f]{40}$ ]] || {
+            echo "Configure XRAY_CORE_REF and XRAY_CSHARP_REF with full commit SHAs."
+            exit 1
+          }
+      - uses: actions/checkout@v4
+        with:
+          repository: Hubert-Rybak/xray-core
+          ref: ${{ vars.XRAY_CORE_REF }}
+          token: ${{ secrets.XRAY_READ_TOKEN }}
+          path: xray-core
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hubert-Rybak/xray-csharp
+          ref: ${{ vars.XRAY_CSHARP_REF }}
+          token: ${{ secrets.XRAY_READ_TOKEN }}
+          path: xray-csharp
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+      - name: Install Blood
+        run: |
+          curl -fsSL https://blood-lang.org/install.sh -o "$RUNNER_TEMP/install-blood.sh"
+          sh "$RUNNER_TEMP/install-blood.sh" --version 0.0.26
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+      - name: Build Xray
+        run: ./xray-core/build.sh
+      - name: Map source
+        env:
+          XRAY_NAME: ${{ github.repository }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          args=()
+          if [[ -n "$BASE" ]]; then
+            common=$(git -C app merge-base HEAD "$BASE")
+            git -C app worktree add --detach "$GITHUB_WORKSPACE/baseline" "$common"
+            args+=(baseline)
+          fi
+          xray-core/build/xray map app xray.html "${args[@]}"
+      - uses: actions/upload-artifact@v4
+        id: upload
+        with:
+          name: xray-${{ github.run_id }}-${{ github.run_attempt }}
+          path: xray.html
+          retention-days: 14
+          if-no-files-found: error
+  comment:
+    needs: map
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    permissions:
+      pull-requests: write
+    steps:
+      - uses: actions/github-script@v7
+        env:
+          ARTIFACT_URL: ${{ needs.map.outputs.url }}
+        with:
+          script: |
+            const {owner, repo} = context.repo;
+            const issue_number = context.issue.number;
+            const marker = '<!-- xray-code-map -->';
+            const body = [
+              marker,
+              '### Xray · ' + context.payload.pull_request.head.sha.slice(0, 8),
+              '[Download the interactive map and logic diff](' + process.env.ARTIFACT_URL + ')',
+              'Extract the ZIP and open **xray.html** locally. See **Changes** for edits and affected callers. Expires in 14 days.'
+            ].join('\n\n');
+            const comments = await github.paginate(github.rest.issues.listComments, {owner, repo, issue_number, per_page: 100});
+            const previous = comments.find(c => c.user.login === 'github-actions[bot]' && c.body?.startsWith(marker));
+            if (previous) {
+              await github.rest.issues.updateComment({owner, repo, comment_id: previous.id, body});
+            } else {
+              await github.rest.issues.createComment({owner, repo, issue_number, body});
+            }

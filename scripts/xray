@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+set -euo pipefail
+home=$(cd "$(dirname "$0")" && pwd)
+usage(){
+  cat <<'HELP'
+Xray • static code maps
+  xray map SOURCE_DIR REPORT.html [BASE_DIR]
+  xray scan SOURCE_DIR SNAPSHOT.json
+  xray render SNAPSHOT.json REPORT.html [BASE.json]
+
+Set XRAY_NAME to override the repository label. Set XRAY_PLUGIN to use
+another executable implementing the v1 source-to-JSON protocol.
+HELP
+}
+case "${1:-}" in
+  -h|--help|help) usage; exit 0 ;;
+  map|render) [[ $# == 3 || $# == 4 ]] || { usage >&2; exit 2; } ;;
+  scan) [[ $# == 3 ]] || { usage >&2; exit 2; } ;;
+  *) usage >&2; exit 2 ;;
+esac
+tmp=$(mktemp -d)
+trap 'rm -rf -- "$tmp"' EXIT
+scan(){
+  local name=${XRAY_NAME:-$(basename "$(cd -- "$1" && pwd)")}
+  if [[ -n ${XRAY_PLUGIN:-} ]]; then
+    "$XRAY_PLUGIN" "$1" "$2" "$name"
+  else
+    dotnet "$home/csharp/xray-csharp.dll" "$1" "$2" "$name"
+  fi
+}
+render(){
+  "$home/xray-core" "$home/viewer.html" "$1" "$tmp/report.html" "${@:2}"
+}
+case "$1" in
+  scan) scan "$2" "$tmp/snapshot.json"; mv -- "$tmp/snapshot.json" "$3"; exit ;;
+  map)
+    scan "$2" "$tmp/head.json"
+    if [[ $# == 4 ]]; then
+      scan "$4" "$tmp/base.json"
+      render "$tmp/head.json" "$tmp/base.json"
+    else
+      render "$tmp/head.json"
+    fi ;;
+  render) render "$2" "${@:4}" ;;
+esac
+mv -- "$tmp/report.html" "$3"
+printf 'Report: %s\n' "$3"

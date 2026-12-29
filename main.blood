@@ -1,0 +1,198 @@
+namespace xray
+
+// The core only needs graph identity and connectivity. Preserve the plugin's
+// richer source and branch metadata in the report without re-serializing it.
+@derive(std.Json)
+priv struct Node {
+    id: str
+    fingerprint: str
+    targets: Vec<str>
+    entry: str
+}
+
+@derive(std.Json)
+priv struct Graph {
+    version: u64
+    nodes: Vec<Node>
+}
+
+@derive(std.Json)
+priv struct Delta {
+    added: Vec<str>
+    removed: Vec<str>
+    changed: Vec<str>
+    impacted: Vec<str>
+}
+
+priv fn parse(raw: str) -> Graph fails { std.json.Bad } {
+    std.json.decode<Graph>(raw)?
+}
+
+test "accept plugin metadata" {
+    let graph = parse("{\"version\":1,\"nodes\":[{\"id\":\"a\",\"entry\":\"GET\",\"targets\":[],\"fingerprint\":\"abc\",\"steps\":[]}]}")?
+    assert graph.nodes.len() == 1
+}
+
+@derive(Copy)
+priv struct InvalidGraph {}
+
+priv fn index(graph: Graph) -> Map<str, u64> fails { InvalidGraph } {
+    if graph.version != 1 { fail InvalidGraph {} }
+    let ids: Map<str, u64> = Map.new()
+    for i in 0..graph.nodes.len() {
+        let id = graph.nodes[i].id.clone()
+        if id.is_empty() || ids.contains(id) { fail InvalidGraph {} }
+        ids.insert(move id, i)
+    }
+    for node in graph.nodes {
+        for target in node.targets {
+            if !ids.contains(target) { fail InvalidGraph {} }
+        }
+    }
+    ids
+}
+
+// Reverse traversal from all edits together visits each node at most once,
+// including when a group of methods calls itself recursively.
+priv fn propagate(graph: Graph, ids: Map<str, u64>, seeds: Set<str>, mut affected: Set<str>) {
+    let count = graph.nodes.len()
+    let callers: Vec<Vec<u64>> = []
+    let queue: Vec<u64> = []
+    let visited = Vec.filled(count, false)
+    for i in 0..count {
+        callers.push([])
+        if seeds.contains(graph.nodes[i].id) {
+            queue.push(i)
+            visited[i] = true
+        }
+    }
+    for i in 0..count {
+        for target in graph.nodes[i].targets {
+            let j = ids.get(target) ?? count
+            if j < count { callers[j].push(i) }
+        }
+    }
+    let start: u64 = 0
+    while start < queue.len() {
+        let j = queue[start]
+        let _ = affected.insert(graph.nodes[j].id.clone())
+        for i in callers[j] {
+            if !visited[i] {
+                visited[i] = true
+                queue.push(i)
+            }
+        }
+        start += 1
+    }
+}
+
+priv fn compare(base: Graph, head: Graph) -> Delta fails { InvalidGraph } {
+    let old = index(base)?
+    let current = index(head)?
+    let delta = Delta { added: [], removed: [], changed: [], impacted: [] }
+    let seeds: Set<str> = Set.new()
+    for node in head.nodes {
+        if old.lookup(node.id) is .Some(i) {
+            let previous = base.nodes[i]
+            if previous.fingerprint == node.fingerprint && previous.targets == node.targets && previous.entry == node.entry {
+                continue
+            }
+            delta.changed.push(node.id.clone())
+        } else {
+            delta.added.push(node.id.clone())
+        }
+        let _ = seeds.insert(node.id.clone())
+    }
+    for node in base.nodes {
+        if !current.contains(node.id) {
+            delta.removed.push(node.id.clone())
+            let _ = seeds.insert(node.id.clone())
+        }
+    }
+    let affected: Set<str> = Set.new()
+    propagate(base, old, seeds, mut affected)
+    propagate(head, current, seeds, mut affected)
+    for node in head.nodes {
+        if affected.contains(node.id) && !seeds.contains(node.id) {
+            delta.impacted.push(node.id.clone())
+        }
+    }
+    delta
+}
+
+priv fn safe_data(raw: str) -> str {
+    raw.replace("<", "\\u003c")
+}
+
+pub fn main() -> u8 fails { std.sys.IoError, std.Malformed, std.json.Bad, InvalidGraph } {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        if args.len() < 3 || args.len() > 4 {
+            std.sys.Stdio.eprintln("Usage: xray VIEWER.html HEAD.json REPORT.html [BASE.json]")
+            return 2
+        }
+        let template = std.sys.Fs.read_text(args[0])?
+        let parts = template.split("<!--XRAY_DATA-->")
+        if parts.len() != 2 { fail InvalidGraph {} }
+        let raw = std.sys.Fs.read_text(args[1])?
+        let head = parse(raw)?
+        let report = parts[0].clone()
+        report.push("{\"head\":")
+        report.push(safe_data(raw))
+        if args.len() == 4 {
+            let before = std.sys.Fs.read_text(args[3])?
+            let base = parse(before)?
+            let delta = compare(base, head)?
+            report.push(",\"base\":")
+            report.push(safe_data(before))
+            report.push(",\"delta\":")
+            report.push(safe_data(std.json.encode(delta)))
+        } else {
+            let _ = index(head)?
+        }
+        report.push("}")
+        report.push(parts[1])
+        std.sys.write_text(args[2], report)?
+        std.sys.Stdio.write_out("Mapped ${head.nodes.len()} symbols to ${args[2]}\n")?
+        0
+    }
+}
+
+priv fn fixture(id: str, targets: Vec<str>, fingerprint: str) -> Node {
+    Node { id: id.clone(), entry: "", targets: targets.clone(), fingerprint: fingerprint.clone() }
+}
+
+test "reverse impact crosses cycles and preserves direct changes" {
+    let a = fixture("endpoint", ["a"], "same")
+    let b = fixture("a", ["b"], "same")
+    let old = Graph { version: 1, nodes: [a.clone(), b.clone(), fixture("b", ["a"], "old")] }
+    let head = Graph { version: 1, nodes: [a, b, fixture("b", ["a"], "new")] }
+    let delta = compare(old, head)?
+    assert delta.changed == ["b"]
+    assert delta.impacted == ["endpoint", "a"]
+}
+
+test "edge rewiring and deletion report affected callers" {
+    let old = Graph { version: 1, nodes: [
+        fixture("api", ["caller"], "a"), fixture("caller", ["gone"], "b"), fixture("gone", [], "c")
+    ] }
+    let head = Graph { version: 1, nodes: [
+        fixture("api", ["caller"], "a"), fixture("caller", ["new"], "b"), fixture("new", [], "c")
+    ] }
+    let delta = compare(old, head)?
+    assert delta.added == ["new"]
+    assert delta.removed == ["gone"]
+    assert delta.changed == ["caller"]
+    assert delta.impacted == ["api"]
+}
+
+test "reject dangling edges and duplicate ids" {
+    let broken = Graph { version: 1, nodes: [fixture("api", ["missing"], "")] }
+    let duplicates = Graph { version: 1, nodes: [fixture("x", [], ""), fixture("x", [], "")] }
+    assert (try index(broken)).is_err()
+    assert (try index(duplicates)).is_err()
+}
+
+test "source cannot terminate the data block" {
+    assert safe_data("</script>") == "\\u003c/script>"
+}

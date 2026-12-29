@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<title>Xray • Code map</title>
+<style>/*XRAY_CSS*/</style>
+</head>
+<body>
+<header>
+  <div class="brand"><svg width="30" height="30" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"><rect width="32" height="32" fill="#3868ef" stroke="none" rx="9"/><path d="M5 16h6l3-9 4 18 3-9h6"/></svg>Xray</div>
+  <div class="repo" id="repo"></div>
+  <nav id="nav"></nav>
+  <button class="primary" id="scenario"></button>
+</header>
+<main>
+  <aside id="left">
+    <div class="explore"><h2 id="heading">Explorer</h2><button id="info" title="Analysis details" aria-label="Analysis details"></button></div>
+    <label class="search" id="searchBox"><input id="search" aria-label="Filter symbols" placeholder="Find a route or method" autocomplete="off"><kbd>/</kbd></label>
+    <div id="tree"></div>
+    <button id="summary"></button>
+  </aside>
+  <section id="workspace">
+    <div class="bar"><button id="menu" title="Toggle explorer" aria-label="Toggle explorer"></button><div id="crumbs"></div><button id="panel" title="Toggle inspector" aria-label="Toggle inspector"></button></div>
+    <div id="canvas"><div id="world"></div></div>
+    <div id="zoom"></div>
+    <div id="diff" hidden></div>
+  </section>
+  <aside id="right"></aside>
+</main>
+<dialog id="about"></dialog>
+<script type="application/json" id="data"><!--XRAY_DATA--></script>
+<script>/*XRAY_JS*/</script>
+</body>
+</html>
