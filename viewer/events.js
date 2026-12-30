@@ -4,7 +4,50 @@ document.addEventListener('click', (e) => {
   const [action, value] = button.dataset.action.split(':'),
     i = Number(value);
   switch (action) {
+    case 'runtime':
+      mode = 'runtime';
+      navigate(
+        hits.has(active()?.id)
+          ? active()
+          : head.nodes.find((n) => n.entry && hits.has(n.id)) || head.nodes.find((n) => hits.has(n.id)),
+      );
+      break;
+    case 'observed':
+      mode = 'runtime';
+      navigate(nodes[i]);
+      break;
+    case 'inspect':
+      runtimePanel(nodes[i]);
+      showPanel();
+      break;
+    case 'code': {
+      const prefix = runtimePaths.get(nodes[i].id)?.slice(0, -1);
+      mode = 'map';
+      trail = prefix || [];
+      navigate(nodes[i], trail.length > 0);
+      break;
+    }
+    case 'lens':
+      lens = value;
+      $('search').value = '';
+      render();
+      if (overlay()) showPanel(false);
+      break;
+    case 'project':
+      projectPanel(i);
+      if (overlay()) showPanel();
+      $('diff').scrollTop = 0;
+      break;
+    case 'relation':
+      relationship(i);
+      showPanel();
+      break;
+    case 'registration':
+      registrationPanel(i);
+      showPanel();
+      break;
     case 'overview':
+      lens = 'components';
       mode = 'overview';
       selected = null;
       tab = 'details';
@@ -82,8 +125,7 @@ document.addEventListener('click', (e) => {
     case 'simulate':
       try {
         const data = JSON.parse(draft);
-        if (!data || Array.isArray(data) || typeof data !== 'object')
-          throw Error('Enter a JSON object.');
+        if (!data || Array.isArray(data) || typeof data !== 'object') throw Error('Enter a JSON object.');
         const root = scenario?.root || active();
         const oldRoot = before?.nodes.get(root.id);
         const previous = oldRoot ? simulate(oldRoot, structuredClone(data), before) : null;
@@ -108,7 +150,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     if (e.target === $('search')) {
       $('search').value = '';
-      tree();
+      $('search').oninput();
       $('search').blur();
     } else if (!main.classList.contains('hide-right') && overlay()) showPanel(false);
     else if (mobile()) main.classList.add('hide-left');
@@ -117,7 +159,7 @@ document.addEventListener('keydown', (e) => {
     }
     return;
   }
-  if (e.target.matches('input,textarea') || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.target.matches('input,textarea,select') || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.key === '/') {
     e.preventDefault();
     main.classList.remove('hide-left');
@@ -126,4 +168,9 @@ document.addEventListener('keydown', (e) => {
   }
   if (mode === 'map' && e.key === '0') fit();
 });
+if (measured && location.hash === '#runtime') {
+  mode = 'runtime';
+  const start = head.nodes.find((n) => n.entry && hits.has(n.id)) || head.nodes.find((n) => hits.has(n.id));
+  trail = start ? [start] : [];
+}
 render();

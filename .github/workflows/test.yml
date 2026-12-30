@@ -19,3 +19,4 @@ jobs:
           python3 -m playwright install --with-deps chromium
           python3 tests/test_providers.py
           python3 tests/test_viewer.py
+          python3 tests/test_evidence.py

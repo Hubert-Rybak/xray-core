@@ -8,6 +8,7 @@ const esc = (s) =>
     (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
   );
 const icons = {
+  pulse: 'M2 12h5l3-9 4 18 3-9h5',
   repo: 'M4 19V5a2 2 0 0 1 2-2h14v18H6a2 2 0 0 1 0-4h14M9 3v14',
   map: 'M3 3h7v6H3zM14 15h7v6h-7zM6 9v6a3 3 0 0 0 3 3h5M14 6h7M18 3l3 3-3 3',
   diff: 'M6 3a3 3 0 1 0 .01 0M18 15a3 3 0 1 0 .01 0M6 9v12M18 15V9a3 3 0 0 0-3-3h-3m3-3-3 3 3 3',
@@ -43,7 +44,7 @@ const btn = (action, html, cls = '', title = '') =>
 const clip = (s) => `<span class="clip" title="${esc(s)}">${esc(s)}</span>`;
 const count = (n) => `<span class="count">${n}</span>`;
 const empty = (text) => `<div class="empty">${icon('map', 24)}${esc(text)}</div>`;
-const one = (n, word) => n + ' ' + word + (n === 1 ? '' : 's');
+const one = (n, word) => esc(n) + ' ' + word + (n === 1 ? '' : 's');
 function graph(data) {
   const nodes = new Map(data.nodes.map((n) => [n.id, n])),
     callers = new Map();
@@ -63,12 +64,11 @@ const indices = new Map(nodes.map((n, i) => [n.id, i]));
 const status = (n) => statuses.get(n.id);
 const badge = (n) => (status(n) ? `<span class="status ${status(n)}">${status(n)}</span>` : '');
 const dot = (n) => (status(n) ? `<span class="dot ${status(n)}" title="${status(n)}"></span>` : '');
-const tag = (n) =>
-  n.entry ? `<span class="tag ${esc(n.entry)}">${esc(n.entry)}</span>` : icon('call', 15);
+const tag = (n) => (n.entry ? `<span class="tag ${esc(n.entry)}">${esc(n.entry)}</span>` : icon('call', 15));
 // A provider owns its symbol identities. IDs are opaque graph keys.
 const symbolName = (n) => n.symbol || n.label;
 const full = (n) => (n.entry ? n.entry + ' ' + n.label : n.owner + '.' + n.label);
-const path = (n, line) => `<div class="path">${icon('file', 14)}${esc(n.file)}:${line || n.line}</div>`;
+const path = (n, line) => `<div class="path">${icon('file', 14)}${esc(n.file)}:${esc(line || n.line)}</div>`;
 const first = head.nodes.find((n) => n.entry) || head.nodes[0];
 const entries = new Map(),
   internal = [];
@@ -135,12 +135,12 @@ $('menu').onclick = () => {
   if (mobile()) showPanel(false);
 };
 $('panel').onclick = () => showPanel(main.classList.contains('hide-right'));
-const closed = new Set(['Internal symbols']);
+const closed = new Set(['Internal symbols', 'Tests']);
 
 function item(n, action = 'open', label = n.label) {
   return btn(
     action + ':' + indices.get(n.id),
-    tag(n) + clip(label) + dot(n),
+    tag(n) + clip(label) + (mode === 'runtime' && hits.has(n.id) ? observedTag(hits.get(n.id)) : '') + dot(n),
     'item' + (mode !== 'overview' && active() === n ? ' selected' : ''),
     full(n) + ' · ' + n.file + ':' + n.line,
   );
@@ -155,7 +155,14 @@ function tree() {
           k[0].toUpperCase() + k.slice(1),
           nodes.filter((n) => status(n) === k),
         ])
-      : explorerGroups;
+      : mode === 'runtime'
+        ? [
+            ['Observed entry points', head.nodes.filter((n) => n.entry && hits.has(n.id))],
+            ['Observed symbols', head.nodes.filter((n) => !n.entry && hits.has(n.id))],
+            ['No observations', head.nodes.filter((n) => !hits.has(n.id) && !skipped.has(n.id))],
+            ['No probe', head.nodes.filter((n) => skipped.has(n.id))],
+          ]
+        : explorerGroups;
   $('tree').innerHTML =
     groups
       .map(([title, list], index) => {
@@ -169,9 +176,7 @@ function tree() {
         return `<details data-group="${index}" ${open ? 'open' : ''}><summary>${icon('right', 14)}${esc(title)}${count(found.length)}</summary><div></div></details>`;
       })
       .join('') ||
-    empty(
-      q ? 'No matching symbols' : mode === 'diff' ? 'No logic changes detected' : 'No symbols found',
-    );
+    empty(q ? 'No matching symbols' : mode === 'diff' ? 'No logic changes detected' : 'No symbols found');
   for (const el of $('tree').querySelectorAll('details')) {
     const [title, group] = groups[Number(el.dataset.group)];
     const list = group.filter(matches);
@@ -208,6 +213,10 @@ function tree() {
 $('search').oninput = () => {
   tree();
   if (mode === 'overview') {
+    if (lens !== 'components') {
+      architecture();
+      return;
+    }
     overview();
     overviewPanel();
   }
@@ -233,28 +242,46 @@ function navigate(n, drill = false) {
 }
 function render() {
   const n = active();
+  scopeObservations();
   $('nav').innerHTML =
     btn('overview', icon('symbol') + 'Overview', mode === 'overview' ? 'active' : '') +
     btn('map', icon('map') + 'Code map', mode === 'map' ? 'active' : '') +
+    (measured ? btn('runtime', icon('pulse') + 'Runtime', mode === 'runtime' ? 'active' : '') : '') +
     (delta
       ? btn('diff', icon('diff') + 'Changes ' + count(statuses.size), mode === 'diff' ? 'active' : '')
       : '');
+  $('search').placeholder =
+    mode === 'overview' && lens === 'projects'
+      ? 'Find a project'
+      : mode === 'overview' && lens === 'services'
+        ? 'Find a service or key'
+        : 'Find a route or symbol';
   $('heading').textContent = mode === 'diff' ? 'Change set' : 'Explorer';
   $('scenario').innerHTML =
     icon('play') + '<span class="label">' + (scenario ? 'View scenario' : 'Run scenario') + '</span>';
   $('scenario').title = 'Run scenario';
   $('scenario').disabled = !n || !current.nodes.has(n.id);
   $('crumbs').innerHTML = trail
-    .map((v, i) =>
-      i === trail.length - 1 ? '<b>' + esc(full(v)) + '</b>' : btn('crumb:' + i, esc(v.label)),
-    )
+    .map((v, i) => (i === trail.length - 1 ? '<b>' + esc(full(v)) + '</b>' : btn('crumb:' + i, esc(v.label))))
     .join(icon('right', 13));
+  $('casePicker')?.remove();
+  if (mode !== 'overview' && cases.length)
+    $('crumbs').insertAdjacentHTML('afterend', '<div id="casePicker">' + caseFilter() + '</div>');
   $('crumbs').scrollLeft = $('crumbs').scrollWidth;
   tree();
-  $('diff').hidden = mode !== 'diff';
-  $('canvas').hidden = $('zoom').hidden = mode === 'diff';
+  const sheet = mode === 'diff' || mode === 'runtime' || (mode === 'overview' && lens !== 'components');
+  $('diff').hidden = !sheet;
+  $('canvas').hidden = $('zoom').hidden = sheet;
+  if (mode === 'runtime') {
+    runtimeView(n);
+    return;
+  }
   if (mode === 'overview') {
-    $('crumbs').innerHTML = '<b>Repository overview</b>';
+    $('crumbs').innerHTML = overviewTabs();
+    if (lens !== 'components') {
+      architecture();
+      return;
+    }
     overview();
     overviewPanel();
     return;

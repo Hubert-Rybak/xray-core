@@ -114,6 +114,9 @@ function simulate(root, input, revision) {
           if (!known) return 'unknown';
           const exit = walk(result ? s.yes : s.no);
           if (exit) return exit;
+        } else if (s.kind === 'call' && !s.target && s.choices?.length) {
+          log.push([n, s.text + ' · multiple possible targets', 'unknown']);
+          return 'unknown';
         } else if (s.kind === 'call' && s.target) {
           const args = Object.create(null);
           for (const [name, expr] of Object.entries(s.args || {})) args[name] = evaluate(expr, env);
@@ -173,9 +176,7 @@ function comparison() {
     i++;
   }
   const line = (r) =>
-    r
-      ? '<strong>' + esc(r[2]) + '</strong> · ' + esc(symbolName(r[0])) + ' · ' + esc(r[1])
-      : 'End of trace';
+    r ? '<strong>' + esc(r[2]) + '</strong> · ' + esc(symbolName(r[0])) + ' · ' + esc(r[1]) : 'End of trace';
   const difference =
     i === a.length && i === b.length
       ? '<div class="note">Same recorded branch outcomes and exit expressions for this input.</div>'

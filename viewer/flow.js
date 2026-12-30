@@ -87,6 +87,7 @@ function clean(list) {
     return !(
       s.kind === 'call' &&
       !s.target &&
+      !s.choices?.length &&
       next &&
       ['branch', 'assign', 'return', 'throw'].includes(next.kind) &&
       next.text.includes(s.text + '(')
@@ -116,17 +117,23 @@ function describe(s, n) {
         n.entry ? full(n) : n.label,
         n.owner + (symbolName(n) !== n.label ? ' · ' + symbolName(n) : ''),
       ];
-    case 'branch':
-      return [s.text, 'Condition'];
+    case 'branch': {
+      const data = branchCounts.get(n.id)?.get(s.decision);
+      return [s.text, data ? 'Observed · ' + data.yes + ' yes / ' + data.no + ' no' : 'Condition'];
+    }
     case 'return':
       return [s.text === 'return' ? 'Return' : s.text, 'Return'];
     case 'throw':
       return [s.text, 'Exception'];
     case 'opaque':
-      return [s.text, 'Inspect source'];
+      const options = (s.yes || []).flatMap(stepChoices);
+      return [s.text, options.length ? options.length + ' possible targets' : 'Inspect source'];
     case 'assign':
       return [s.text, 'Assignment'];
     default:
+      if (s.choices?.length > 1) return [s.text, s.choices.length + ' possible targets'];
+      const calls = seenCalls(n.id, s.target);
+      if (target && calls) return [target.label, target.owner + ' · ' + calls + '× observed'];
       return [
         target?.label || s.text,
         target ? target.owner + (s.binding !== 'symbol' ? ' · inferred' : '') : 'External or unresolved',

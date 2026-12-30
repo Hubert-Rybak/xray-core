@@ -86,6 +86,33 @@ Each step has `kind`, `text` and `line`. Additional fields depend on the kind.
 
 Represent expressions as data. Use a dot-separated `path`, a prior call's `result` key, `literal: true` with a primitive `value` or `isNull: true`, or an `op` with `left` and `right` expressions. Unary `!` and `-` use only `right`. Binary operators are `== != < <= > >= && || + - *`. Leave unsupported expressions absent or null. The viewer does not evaluate arbitrary source strings.
 
+### Optional project and dispatch evidence
+
+These fields extend v1. A provider can omit them independently.
+
+- `projects[]` has `id`, `name`, `files` and `references` (an array of project IDs). Use `nodes[].project` for ownership. Keep build references separate from call targets.
+- `registrations[]` represents declared services. Each declaration needs `service`, `lifetime`, `file` and `line`. Supply `implementation`, `key`, `project`, `via` (declaring method), `conditional`, `guard`, `openGeneric` and one-based `order` when known. A declaration gives the user a source location and evidence for a binding.
+- A call can supply `contract` and a nonempty `choices` array. Each choice contains a distinct internal `target`, a `binding` explanation and optional `registrations` in the same format as above. For one bound choice, set the call's `target` to that same ID. Omit the call's `target` when several choices remain. Include **all** candidate IDs in the node's `targets`, deduplicated in first-use order. The viewer can then show alternatives and the impact pass can traverse all of them.
+- Include meaningful changes in dispatch metadata in `fingerprint` even when the caller's tokens are unchanged. Exclude line shifts, runtime counts and labels. The viewer compares candidate details when the symbol has changed.
+
+### Optional runtime evidence
+
+Collect runtime evidence separately from the normal provider invocation. An instrumented build may execute arbitrary code. Keep that operation explicit and restrict it to trusted inputs. Produce an ordinary v1 snapshot augmented with `runtime`, then use `xray render`. The core requires no runtime-specific executable.
+
+| Field in `runtime` | Format |
+| --- | --- |
+| `runs` | Positive integer count of imported processes. |
+| `symbols` | Unique `{id, count}` entries for reached symbols. Include invocations with no known parent. |
+| `edges` | Unique `{from, to, count}` pairs between observed symbols. A measured link can be absent from static `targets`. |
+| `branches` | Unique `{id, decision, yes, no}` outcomes. Set the corresponding branch step's `decision` to a nonnegative integer unique within its symbol. Omit unmeasured outcomes. |
+| `skipped` | Optional top-level list of `{id, reason}` for symbols that could not be instrumented. Exclude them from `symbols`. |
+| `flows` | Optional per-entry subsets of `{entry, edges, branches}`. Use the entry symbol ID. Attribute edges to the active entry of the caller and outcomes to the active entry of the decision. |
+| `cases` | Optional named subsets with `label` (1–64 characters), `runs`, `symbols`, `edges`, `branches` and optional `flows`. Each run contributes to at most one label. |
+
+Use positive, exactly representable integer counts up to 2<sup>53</sup> − 1. Either branch arm can be zero. Subset totals must fit the aggregate counts. Supply both aggregate and per-entry data for a named case when filtering by entry. Runtime data belongs to the exact source snapshot it describes. Leave static targets and fingerprints unchanged. Current observations can explain a change without altering the diff.
+
+The [evidence fixture](tests/test_evidence.py) demonstrates two routes that share a service, take different branches and exercise a callback. The [C# runtime guide](https://github.com/Hubert-Rybak/xray-csharp/blob/master/docs/runtime.md) describes one collection strategy.
+
 ## 3. Check compatibility
 
 ```bash

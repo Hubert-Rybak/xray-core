@@ -42,6 +42,8 @@ function inspector() {
   html += `<div class="padded"><div class="symbol">${selected ? '<span class="glyph ' + esc(selected.kind) + '">' + icon(selected.kind, 19) + '</span>' : tag(n)}
     ${clip(selected ? kind : n.entry ? n.label : n.owner)}${badge(object)}</div>
     <div class="title">${esc(name)}</div>${path(n, selected?.line)}
+    ${projectName(n) ? '<div class="small row">' + icon('repo', 13) + esc(projectName(n)) + '</div>' : ''}
+    ${!selected && scopedHits.has(n.id) ? btn('runtime', icon('pulse') + one(scopedHits.get(n.id), 'observed call') + ' · View runtime', 'runtime-link') : ''}
     ${target ? btn('drill:' + indices.get(target.id), 'Open ' + clip(target.label) + icon('arrow'), 'primary wide') : ''}</div>`;
   if (mode === 'diff') {
     right.innerHTML = html + impactPanel(n);
@@ -53,6 +55,7 @@ function inspector() {
     btn('details', 'Details', tab === 'details' ? 'active' : '') +
     btn('source', icon('call', 15) + 'Source', tab === 'source' ? 'active' : '') +
     '</div>';
+  if (selected && tab === 'details') html += evidence(n, selected);
   if (tab === 'source') {
     html += source(n, selected?.line);
   } else if (selected && !target) {
@@ -77,11 +80,23 @@ function inspector() {
           'Control flow',
           '<p class="small">This block needs source review. Calls within it are possible dependencies.</p>',
         ) + related('Calls', selected.yes.map((s) => current.nodes.get(s.target)).filter(Boolean));
-    } else if (selected.kind === 'call') {
+    } else if (selected.kind === 'call' && !selected.choices?.length) {
       html += section(
         'Call',
-        '<p class="small">No implementation could be bound in this source snapshot.</p>',
+        (selected.contract ? '<code>' + esc(selected.contract) + '</code>' : '') +
+          '<p class="small">' +
+          esc(selected.binding || 'No implementation could be bound in this source snapshot.') +
+          '</p>',
       );
+      const observed = (observedOut.get(n.id) || []).filter((e) => !n.targets.includes(e.to));
+      if (observed.length)
+        html += section(
+          'Runtime only in this method',
+          '<p class="small">These calls were observed in the method. The probe cannot tie them to this exact statement.</p>' +
+            observed
+              .map((edge) => item(current.nodes.get(edge.to), 'drill', full(current.nodes.get(edge.to))))
+              .join(''),
+        );
     }
     html += section(
       'At line ' + selected.line,
@@ -106,7 +121,11 @@ function inspector() {
         'Calls',
         object.targets.map((id) => current.nodes.get(id)),
       ) + related('Called by', current.callers.get(object.id) || [], 'open');
-    if (!object.targets.length && !current.callers.has(object.id))
+    const extraCallees = (observedOut.get(object.id) || [])
+      .filter((e) => !object.targets.includes(e.to))
+      .map((e) => current.nodes.get(e.to));
+    html += related('Runtime only', extraCallees);
+    if (!object.targets.length && !current.callers.has(object.id) && !extraCallees.length)
       html += section('Connections', '<p class="small">No internal calls found.</p>');
   }
   right.innerHTML = html;
@@ -281,7 +300,7 @@ function drawDiff(n) {
   }
   if (a && b && full(a) !== full(b))
     html += '<div class="note">' + esc(full(a)) + ' → ' + esc(full(b)) + '</div>';
-  html += ruleSummary(a, b);
+  html += dispatchSummary(a, b) + ruleSummary(a, b) + observedImpact(n);
   for (const [ids, word] of [
     [plus, 'Added'],
     [minus, 'Removed'],

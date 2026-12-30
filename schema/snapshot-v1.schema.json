@@ -10,7 +10,10 @@
     "name": {"type": "string"},
     "files": {"type": "integer", "minimum": 0},
     "warnings": {"type": "array", "items": {"type": "string"}},
-    "nodes": {"type": "array", "items": {"$ref": "#/$defs/node"}}
+    "nodes": {"type": "array", "items": {"$ref": "#/$defs/node"}},
+    "projects": {"type": "array", "items": {"$ref": "#/$defs/project"}},
+    "registrations": {"type": "array", "items": {"$ref": "#/$defs/registration"}},
+    "runtime": {"$ref": "#/$defs/runtime"}
   },
   "$defs": {
     "identity": {"type": "string", "minLength": 1},
@@ -42,7 +45,8 @@
           }
         },
         "targets": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/identity"}},
-        "steps": {"$ref": "#/$defs/steps"}
+        "steps": {"$ref": "#/$defs/steps"},
+        "project": {"$ref": "#/$defs/identity"}
       }
     },
     "steps": {
@@ -61,7 +65,10 @@
           "result": {"type": "integer"},
           "args": {"type": "object", "additionalProperties": {"$ref": "#/$defs/expression"}},
           "yes": {"$ref": "#/$defs/steps"},
-          "no": {"$ref": "#/$defs/steps"}
+          "no": {"$ref": "#/$defs/steps"},
+          "choices": {"type": "array", "items": {"$ref": "#/$defs/choice"}, "minItems": 1},
+          "contract": {"type": "string"},
+          "decision": {"type": "integer", "minimum": 0}
         },
         "allOf": [
           {"if": {"properties": {"kind": {"const": "branch"}}}, "then": {"required": ["yes", "no"]}},
@@ -95,6 +102,104 @@
           }
         }
       ]
+    },
+    "choice": {
+      "type": "object",
+      "required": ["target", "binding"],
+      "properties": {
+        "target": {"$ref": "#/$defs/identity"},
+        "binding": {"type": "string"},
+        "registrations": {"type": "array", "items": {"$ref": "#/$defs/registration"}}
+      }
+    },
+    "registration": {
+      "type": "object",
+      "required": ["service", "lifetime", "file", "line"],
+      "properties": {
+        "service": {"type": "string"},
+        "implementation": {"type": "string"},
+        "lifetime": {"type": "string"},
+        "key": {"type": "string"},
+        "file": {"type": "string"},
+        "line": {"$ref": "#/$defs/line"},
+        "project": {"type": "string"},
+        "via": {"type": "string"},
+        "conditional": {"type": "boolean"},
+        "openGeneric": {"type": "boolean"},
+        "guard": {"type": "string"},
+        "order": {"type": "integer", "minimum": 1}
+      }
+    },
+    "project": {
+      "type": "object",
+      "required": ["id", "name", "files", "references"],
+      "properties": {
+        "id": {"$ref": "#/$defs/identity"},
+        "name": {"type": "string"},
+        "files": {"type": "integer", "minimum": 0},
+        "references": {"type": "array", "items": {"$ref": "#/$defs/identity"}, "uniqueItems": true}
+      }
+    },
+    "runtime": {
+      "allOf": [{"$ref": "#/$defs/measurements"}],
+      "properties": {
+        "cases": {"type": "array", "items": {"$ref": "#/$defs/case"}},
+        "skipped": {"type": "array", "items": {"$ref": "#/$defs/skipped"}}
+      }
+    },
+    "skipped": {
+      "type": "object",
+      "required": ["id", "reason"],
+      "properties": {"id": {"$ref": "#/$defs/identity"}, "reason": {"type": "string", "minLength": 1}}
+    },
+    "hit": {
+      "type": "object",
+      "required": ["id", "count"],
+      "properties": {"id": {"$ref": "#/$defs/identity"}, "count": {"type": "integer", "minimum": 1, "maximum": 9007199254740991}}
+    },
+    "observedEdge": {
+      "type": "object",
+      "required": ["from", "to", "count"],
+      "properties": {
+        "from": {"$ref": "#/$defs/identity"},
+        "to": {"$ref": "#/$defs/identity"},
+        "count": {"type": "integer", "minimum": 1, "maximum": 9007199254740991}
+      }
+    },
+    "outcome": {
+      "type": "object",
+      "required": ["id", "decision", "yes", "no"],
+      "properties": {
+        "id": {"$ref": "#/$defs/identity"},
+        "decision": {"type": "integer", "minimum": 0},
+        "yes": {"type": "integer", "minimum": 0, "maximum": 9007199254740991},
+        "no": {"type": "integer", "minimum": 0, "maximum": 9007199254740991}
+      }
+    },
+    "measurements": {
+      "type": "object",
+      "required": ["runs", "symbols", "edges", "branches"],
+      "properties": {
+        "runs": {"type": "integer", "minimum": 1},
+        "symbols": {"type": "array", "items": {"$ref": "#/$defs/hit"}},
+        "flows": {"type": "array", "items": {"$ref": "#/$defs/flow"}},
+        "edges": {"type": "array", "items": {"$ref": "#/$defs/observedEdge"}},
+        "branches": {"type": "array", "items": {"$ref": "#/$defs/outcome"}}
+      }
+    },
+    "flow": {
+      "type": "object",
+      "required": ["entry", "edges", "branches"],
+      "properties": {
+        "entry": {"$ref": "#/$defs/identity"},
+        "edges": {"type": "array", "items": {"$ref": "#/$defs/observedEdge"}},
+        "branches": {"type": "array", "items": {"$ref": "#/$defs/outcome"}}
+      }
+    },
+    "case": {
+      "allOf": [{"$ref": "#/$defs/measurements"}],
+      "required": ["label"],
+      "properties": {"label": {"type": "string", "minLength": 1, "maxLength": 64}, "cases": false}
     }
   }
 }

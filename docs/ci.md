@@ -21,3 +21,32 @@ xray-core/build/xray map --provider python app xray.html baseline
 ```
 
 The example requires Python source in both trees. On another CI platform, archive the output of the same CLI invocation. Omit the baseline directory for a single-revision report.
+
+## Attach evidence from trusted tests
+
+The example PR workflow scans application source without running it. Use a separate trusted build job for runtime collection. Building or testing a checkout executes code with the job's permissions. Avoid running untrusted changes with secrets, elevated tokens or production access. Keep the comment job separate.
+
+The following Bash step assumes the tools are already built in `xray-core/build`, the application is checked out in `app`, and an optional base checkout is in `baseline`. Replace the test project path with your VSTest project.
+
+```bash
+set -eu
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+xray="$PWD/xray-core/build/xray"
+provider="$PWD/xray-core/build/providers/xray-provider-csharp"
+
+"$provider" instrument app "$work/plan" "Application"
+dotnet test app/tests/Integration.Tests -c Release --artifacts-path "$work/build" \
+  "-p:CustomAfterMicrosoftCommonTargets=$work/plan/Xray.targets" \
+  -e "XRAY_TRACE_DIR=$work/traces" -e "XRAY_TRACE_CASE=integration"
+"$provider" observe "$work/plan" "$work/traces" "$work/head.json"
+
+args=()
+if [[ -d baseline ]]; then
+  "$xray" scan --provider csharp baseline "$work/base.json"
+  args+=("$work/base.json")
+fi
+"$xray" render "$work/head.json" xray.html "${args[@]}"
+```
+
+Upload only `xray.html` with the same access controls as the repository. Discard the temporary source overlay, raw observations and instrumented binaries. Use the [provider runtime guide](https://github.com/Hubert-Rybak/xray-csharp/blob/master/docs/runtime.md) for case filters, checkpointing and coverage.
