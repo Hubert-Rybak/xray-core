@@ -1,6 +1,6 @@
 # Xray Core
 
-[![Core and viewer tests](https://github.com/Hubert-Rybak/xray-core/actions/workflows/test.yml/badge.svg?branch=master)](https://github.com/Hubert-Rybak/xray-core/actions/workflows/test.yml)
+[![View core and viewer test runs](https://img.shields.io/badge/CI-test%20runs-1f6feb.svg?logo=githubactions&logoColor=white)](https://github.com/Hubert-Rybak/xray-core/actions/workflows/test.yml)
 [![Blood 0.0.26](https://img.shields.io/badge/Blood-0.0.26-b62642)](https://blood-lang.org)
 [![Snapshot v1](https://img.shields.io/badge/snapshot-v1-285add)](PROTOCOL.md)
 
