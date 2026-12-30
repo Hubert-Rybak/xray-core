@@ -38,7 +38,7 @@ function inspector() {
   }
   const target = current.nodes.get(selected?.target);
   const object = target || n;
-  const [name, kind] = selected ? describe(selected, n) : [method(n), n.owner];
+  const [name, kind] = selected ? describe(selected, n) : [symbolName(n), n.owner];
   html += `<div class="padded"><div class="symbol">${selected ? '<span class="glyph ' + esc(selected.kind) + '">' + icon(selected.kind, 19) + '</span>' : tag(n)}
     ${clip(selected ? kind : n.entry ? n.label : n.owner)}${badge(object)}</div>
     <div class="title">${esc(name)}</div>${path(n, selected?.line)}
@@ -93,8 +93,8 @@ function inspector() {
         'Implementation',
         path(target) + '<div class="small">' + esc(selected.binding) + '</div>',
       );
-    else if (n.entry && method(n) !== n.label)
-      html += section('Handler', '<code>' + esc(n.owner + '.' + method(n)) + '</code>');
+    else if (n.entry && symbolName(n) !== n.label)
+      html += section('Handler', '<code>' + esc(n.owner + '.' + symbolName(n)) + '</code>');
     html += section(
       'Parameters',
       object.parameters

@@ -1,0 +1,108 @@
+#!/usr/bin/env python3
+"""Small, intentionally limited example of the Xray v1 executable contract."""
+import ast
+import hashlib
+import json
+from pathlib import Path
+import sys
+import tokenize
+
+
+def expression(node):
+    if isinstance(node, ast.Name):
+        return {"path": node.id}
+    if isinstance(node, ast.Constant):
+        if node.value is None:
+            return {"literal": True, "isNull": True}
+        if isinstance(node.value, (str, bool, int, float)):
+            return {"literal": True, "value": node.value}
+    ops = {ast.Lt: "<", ast.Gt: ">", ast.LtE: "<=", ast.GtE: ">=", ast.Eq: "==", ast.NotEq: "!="}
+    if isinstance(node, ast.Compare) and len(node.ops) == 1 and type(node.ops[0]) in ops:
+        return {"op": ops[type(node.ops[0])], "left": expression(node.left),
+                "right": expression(node.comparators[0])}
+    return None
+
+
+def analyze(filename, source, warnings):
+    module = ast.parse(source, filename)
+    functions = {}
+    for fn in module.body:
+        if isinstance(fn, ast.FunctionDef):
+            if fn.name in functions:
+                warnings.append(f"{filename}: using last definition of {fn.name}")
+            functions[fn.name] = fn
+
+    def identity(name):
+        return f"{filename}::{name}"
+
+    def parameters(fn):
+        for arg in fn.args.posonlyargs + fn.args.args:
+            annotation = ast.unparse(arg.annotation) if arg.annotation else "unknown"
+            parameter = {"name": arg.arg, "type": annotation}
+            samples = {"int": 1, "float": 1.0, "bool": True, "str": ""}
+            if annotation in samples:
+                parameter["example"] = samples[annotation]
+            yield parameter
+
+    def flow(body, targets):
+        for stmt in body:
+            text = ast.get_source_segment(source, stmt)
+            if isinstance(stmt, ast.If):
+                yield {"kind": "branch", "text": ast.unparse(stmt.test), "line": stmt.lineno,
+                       "expr": expression(stmt.test), "yes": list(flow(stmt.body, targets)),
+                       "no": list(flow(stmt.orelse, targets))}
+                continue
+            if isinstance(stmt, (ast.Expr, ast.Return)) and isinstance(stmt.value, ast.Call):
+                call = stmt.value
+                name = ast.unparse(call.func)
+                step = {"kind": "call", "text": name, "line": call.lineno}
+                if isinstance(call.func, ast.Name) and name in functions:
+                    target = identity(name)
+                    targets[target] = None
+                    args = {p["name"]: expression(v)
+                            for p, v in zip(parameters(functions[name]), call.args)}
+                    args.update({kw.arg: expression(kw.value) for kw in call.keywords if kw.arg})
+                    step.update(target=target, binding="same module", args=args)
+                yield step
+                if isinstance(stmt, ast.Expr):
+                    continue
+            if isinstance(stmt, ast.Return):
+                yield {"kind": "return", "text": ast.unparse(stmt.value) if stmt.value else "return",
+                       "line": stmt.lineno, "expr": expression(stmt.value)}
+            else:
+                yield {"kind": "opaque", "text": text.splitlines()[0], "line": stmt.lineno, "yes": []}
+
+    for name, fn in functions.items():
+        targets = {}
+        steps = list(flow(fn.body, targets))
+        yield {"id": identity(name), "fingerprint": hashlib.sha256(ast.dump(fn).encode()).hexdigest(),
+               "owner": Path(filename).stem, "label": name, "symbol": name,
+               "entry": "CLI" if name == "main" else "", "entryGroup": "Commands",
+               "file": filename, "line": fn.lineno, "code": ast.get_source_segment(source, fn),
+               "parameters": list(parameters(fn)), "targets": list(targets), "steps": steps}
+
+
+def main(root, output, label):
+    nodes, warnings = [], []
+    files = 0
+    for path in sorted(root.rglob("*.py")):
+        relative = path.relative_to(root)
+        if path.is_symlink() or any(part.startswith(".") for part in relative.parts):
+            continue
+        files += 1
+        try:
+            with tokenize.open(path) as stream:
+                nodes.extend(analyze(relative.as_posix(), stream.read(), warnings))
+        except (SyntaxError, UnicodeError) as error:
+            warnings.append(f"{relative}: {error}")
+    if not files:
+        sys.exit("No Python files found.")
+    snapshot = {"version": 1, "provider": "python", "language": "Python", "name": label,
+                "files": files, "warnings": warnings, "nodes": nodes}
+    output.write_text(json.dumps(snapshot, allow_nan=False), encoding="utf-8")
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 4:
+        sys.exit("Usage: xray-provider-python SOURCE_DIR OUTPUT.json DISPLAY_NAME")
+    main(Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3])

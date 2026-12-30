@@ -1,34 +1,122 @@
-# Xray snapshot v1
+# Write an Xray provider
 
-The CLI invokes a trusted analyzer as `PLUGIN SOURCE_DIR OUTPUT.json DISPLAY_NAME`. Return a nonzero exit status on failure. Write one UTF-8 JSON object to the output path. The file is the interface between language plugins and the native core.
+A provider translates source into a graph. The core owns comparison, traversal, packaging and rendering. Providers can use any language or compiler API. They communicate through files, so they do not have to link against Blood.
+
+[Example provider](examples/providers/python) · [JSON Schema](schema/snapshot-v1.schema.json) · [Conformance checker](scripts/check_snapshot.py)
+
+## 1. Implement the executable
+
+Choose a stable lowercase ID matching `[a-z][a-z0-9_-]*`. Name the executable `xray-provider-ID`. Xray passes exactly three arguments after the executable name.
+
+```text
+xray-provider-ID SOURCE_DIR OUTPUT.json DISPLAY_NAME
+```
+
+- Read source under the given directory. The CLI passes an absolute source path. Treat analyzed files as data. Avoid executing application code, dependency installers or project build tasks.
+- Write a single UTF-8 snapshot to the supplied output file and return zero. Write diagnostics to stderr. Exit nonzero on failure. Xray stages the snapshot and leaves an existing destination alone when the provider fails.
+- Use deterministic ordering. A `map` with a base invokes the same executable twice, once per tree. A `render` consumes saved snapshots and never invokes a provider.
+
+The [Python example](examples/providers/python/xray-provider-python) shows the whole interface. Try a standalone implementation with an explicit path.
+
+```bash
+./build.sh
+build/xray scan --provider ./examples/providers/python/xray-provider-python \
+  examples/providers/python/sample shipping.json
+build/xray render shipping.json shipping.html
+```
+
+## 2. Produce a v1 snapshot
+
+The minimum useful example below describes one command with a return value. The viewer reads the supplied labels. It treats IDs as opaque identifiers.
 
 ```json
 {
   "version": 1,
+  "provider": "example",
+  "language": "Python",
   "name": "Billing",
   "files": 1,
   "warnings": [],
   "nodes": [{
-    "id": "M:Billing.Read(System.Int32)",
-    "fingerprint": "revision-independent-content-digest",
-    "entry": "GET",
-    "label": "/invoice/{id}",
-    "owner": "Billing",
-    "file": "Billing.cs",
+    "id": "billing.py::main",
+    "fingerprint": "sum-v1",
+    "entry": "CLI",
+    "entryGroup": "Commands",
+    "symbol": "main",
+    "label": "Calculate invoice",
+    "owner": "billing",
+    "file": "billing.py",
     "line": 6,
-    "code": "int Read(int id) => id;",
-    "parameters": [{"name": "id", "type": "int"}],
+    "code": "def main(total): return total",
+    "parameters": [{"name": "total", "type": "int", "example": 120}],
     "targets": [],
-    "steps": [{"kind":"return","text":"id","line":6,"expr":{"path":"id"}}]
+    "steps": [{"kind":"return","text":"total","line":6,"expr":{"path":"total"}}]
   }]
 }
 ```
 
-Use a deterministic order. Each nonempty ID must be unique within the snapshot, stable across revisions and independent of line numbers. Fingerprints should cover meaningful source tokens and relevant binding changes. The core decodes only `version` and the node fields `id`, `fingerprint`, `targets`, `entry`. It validates version 1, identity uniqueness and internal references. Other fields are required by the viewer and passed through. Produce them from a trusted plugin. Do not feed arbitrary HTML templates to the packager.
+### Identities and display
 
-- `entry` is an HTTP verb, `MAIN`, `CMD`, `UI`, or the empty string for internal symbols. `label` names the route, action or method. The viewer groups internal symbols by `owner` and `file`.
-- `file` is repository-relative. `line` is one-based. `code` starts on this source line. All step line numbers are absolute within the same file.
-- `targets` lists distinct direct internal callees in first-use order, including branches. Unresolved or external calls have no target.
-- Each step has `kind`, `text` and `line`. `call` may include an internal `target`, a `binding` explanation, `args` keyed by formal parameter name and an integer `result` key. A missing args object forwards the current environment to a handler. `branch` has `yes` and `no` step arrays and optional `expr`. Both may be empty. `return` and `throw` end the current path. `assign` has a destination `name` and optional `expr`. `opaque` puts possible calls in a `yes` array for source review and stops simulation.
-- An optional expression is a JSON object with `path` (dot-separated), `literal: true` and `value` (or `isNull: true`), a prior call's `result` key, or `op` with `left` and `right` expressions. Unary `!` and `-` use only `right`. Binary operators are `== != < <= > >= && || + - *`. Unsupported expressions should be absent or null.
-- The HTML data block contains `head`, optional `base` and optional `delta` with disjoint ID arrays `changed`, `added`, `removed` and `impacted`. The packager escapes opening angle brackets before embedding JSON. The browser formats text through escaped HTML or text nodes.
+| Field | Meaning |
+| --- | --- |
+| `version` | Integer 1. Unknown versions fail the native graph check. |
+| `provider`, `language` | Stable provider ID and human-readable language. Emit both for new providers. Older v1 snapshots may omit them. The core rejects diffs when both IDs are present and disagree. |
+| `name`, `files`, `warnings` | Display name, number of inspected files and human-readable analysis warnings. |
+| `nodes[].id` | Unique, nonempty string stable across line moves. Include enough context to disambiguate overloads. |
+| `fingerprint` | Deterministic digest of relevant tokens and bindings. The core also compares `entry` and `targets`. Avoid hashing source locations or unrelated trivia. |
+| `entry` | Short tag such as `GET`, `CLI` or `EVENT`. Use an empty string for internal symbols. |
+| `entryGroup` | Optional explorer heading for entry points, such as “Commands”. The fallback is “Entry points”. |
+| `label`, `symbol`, `owner` | Flow label, optional implementation name and enclosing component. The viewer groups internal symbols by owner and file. |
+| `file`, `line`, `code` | Repository-relative path, one-based first source line and corresponding source excerpt. All step line numbers are absolute within the file. |
+| `parameters` | Name and display type for each parameter. An optional primitive `example` seeds the scenario editor. |
+| `targets` | Distinct direct internal callees in first-use order, including nested branches. Every target must exist in the same graph. |
+| `steps` | Ordered control flow for this symbol. Use an empty array when only the symbol is available. |
+
+### Steps and expressions
+
+Each step has `kind`, `text` and `line`. Additional fields depend on the kind.
+
+| Kind | Fields and behavior |
+| --- | --- |
+| `call` | Optional internal `target`, `binding` explanation, `args` keyed by formal parameter name and integer `result` key. Omit the target for external calls. An absent args object forwards the current environment to a handler. An empty object supplies no arguments. |
+| `branch` | Required `yes` and `no` step arrays, either of which may be empty. Optional `expr` for the decision. |
+| `return`, `throw` | End the path. A return may provide an `expr` to a caller. |
+| `assign` | Destination `name` and optional `expr`. |
+| `opaque` | Required `yes` array of possible calls for source review. The scenario stops at this block. |
+
+Represent expressions as data. Use a dot-separated `path`, a prior call's `result` key, `literal: true` with a primitive `value` or `isNull: true`, or an `op` with `left` and `right` expressions. Unary `!` and `-` use only `right`. Binary operators are `== != < <= > >= && || + - *`. Leave unsupported expressions absent or null. The viewer does not evaluate arbitrary source strings.
+
+## 3. Check compatibility
+
+```bash
+python3 -m pip install jsonschema
+python3 scripts/check_snapshot.py shipping.json
+```
+
+The [schema](schema/snapshot-v1.schema.json) checks viewer data. The checker also verifies unique IDs, references and the first-use ordering of targets. The native fast path checks the graph version, identities and links during scanning and rendering. Run the full checker in provider CI to catch malformed viewer metadata.
+
+Test a base and head that contain a changed rule, an unchanged caller, a removed edge and a cycle. Verify that changing only formatting produces no semantic edit. The packaged HTML contains `head` and, for comparisons, `base` and `delta` with disjoint `changed`, `added`, `removed` and `impacted` ID arrays.
+
+## 4. Install and select a provider
+
+Copy the executable and any private dependencies into `build/providers/`. For a source distribution, include an executable `build.sh` that accepts one absolute provider directory, creates it if needed and installs `xray-provider-ID` there. Keep dependencies in an ID-specific subdirectory. This supports repeatable builds with multiple providers.
+
+```bash
+./build.sh --with-provider ../xray-csharp --with-provider examples/providers/python
+build/xray providers
+build/xray map --provider python examples/providers/python/sample shipping.html
+build/xray map --provider csharp examples/Storefront storefront.html
+```
+
+The CLI resolves the provider in this order.
+
+1. An explicit `--provider ID` or `--provider PATH` containing a slash.
+2. `XRAY_PROVIDER` using the same syntax.
+3. The older `XRAY_PLUGIN` executable override, which can resolve a command on PATH.
+4. The only installed provider. Zero or multiple choices require explicit selection.
+
+`XRAY_PROVIDER_DIR` replaces the default provider directory beside the CLI. `XRAY_NAME` overrides the repository label. Named providers are discovered only in the configured directory. The CLI does not search the source tree. Run only trusted providers and build scripts. They execute with the permissions of the invoking user.
+
+### Upgrading from the original C# bundle
+
+Core builds now omit language dependencies unless requested. Replace `XRAY_CSHARP=/path/to/xray-csharp ./build.sh` or a build that relied on a sibling checkout with `./build.sh --with-provider /path/to/xray-csharp`. Existing executable overrides and v1 reports remain usable. Build the core and provider from compatible revisions that include the new launcher.

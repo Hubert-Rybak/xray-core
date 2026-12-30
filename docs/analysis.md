@@ -1,0 +1,11 @@
+# Reading an Xray report
+
+Drag to pan and use the zoom buttons or Ctrl/Command + wheel to zoom. Press **0** to fit a flow and **/** to search. On small screens the buttons above the canvas open the explorer and inspector. Select a step to read its source and use the chevron on a resolved call to open the next symbol.
+
+## What the results mean
+
+- Identity is a stable symbol ID supplied by the provider. A changed fingerprint, entry tag or target list marks a direct edit. Added and removed IDs are separate events. Renames and signature changes can appear as remove/add pairs. A changed token is a review signal and can be behavior-preserving.
+- The core runs one reverse traversal per revision from all changed, added and removed symbols. A surviving, otherwise unchanged caller reached in either graph is **impacted**. This handles cycles and deleted edges without mixing two revisions into a fictitious path. Work and storage for the graph pass are linear in vertices plus edges, assuming constant-time hash lookups. The report stores snapshots in full.
+- The overview groups internal symbols by owner and source file. To keep it usable it shows up to 100 groups and 1,200 edges. Narrow it with search. The change view shows up to 20 witness paths per impacted symbol. The explorer and detail views retain the underlying symbols.
+- A scenario is a static estimate. The browser never runs the application or evaluates source strings. It reads case-sensitive JSON paths, primitive literals, simple comparisons, Boolean expressions, arithmetic, assignments and supported return values. JavaScript numbers can differ from C# decimal and integer semantics. External effects, runtime state, async scheduling, dynamic dispatch and arbitrary control flow cannot be reproduced. Unknown conditions stop the current flow. If analysis continues in its caller, the assumption is labeled. Traces are bounded to 32 call levels and 2,000 steps. Repeated visits can highlight multiple paths. The trace compares recorded decisions and exit expressions. Other side effects can differ.
+- The [C# provider](https://github.com/Hubert-Rybak/xray-csharp) is source-only. A missing edge does not establish that code is unreachable. Consult the analysis details in the report and the provider README for coverage. Use application tests to confirm behavior.

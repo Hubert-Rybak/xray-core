@@ -1,6 +1,6 @@
 namespace xray
 
-// The core only needs graph identity and connectivity. Preserve the plugin's
+// The core only needs graph identity and connectivity. Preserve the provider's
 // richer source and branch metadata in the report without re-serializing it.
 @derive(std.Json)
 priv struct Node {
@@ -13,6 +13,7 @@ priv struct Node {
 @derive(std.Json)
 priv struct Graph {
     version: u64
+    provider: Option<str>
     nodes: Vec<Node>
 }
 
@@ -28,13 +29,16 @@ priv fn parse(raw: str) -> Graph fails { std.json.Bad } {
     std.json.decode<Graph>(raw)?
 }
 
-test "accept plugin metadata" {
+test "accept provider metadata" {
     let graph = parse("{\"version\":1,\"nodes\":[{\"id\":\"a\",\"entry\":\"GET\",\"targets\":[],\"fingerprint\":\"abc\",\"steps\":[]}]}")?
     assert graph.nodes.len() == 1
 }
 
 @derive(Copy)
 priv struct InvalidGraph {}
+
+@derive(Copy)
+priv struct ProviderMismatch {}
 
 priv fn index(graph: Graph) -> Map<str, u64> fails { InvalidGraph } {
     if graph.version != 1 { fail InvalidGraph {} }
@@ -86,7 +90,10 @@ priv fn propagate(graph: Graph, ids: Map<str, u64>, seeds: Set<str>, mut affecte
     }
 }
 
-priv fn compare(base: Graph, head: Graph) -> Delta fails { InvalidGraph } {
+priv fn compare(base: Graph, head: Graph) -> Delta fails { InvalidGraph, ProviderMismatch } {
+    if base.provider.is_some() && head.provider.is_some() && base.provider != head.provider {
+        fail ProviderMismatch {}
+    }
     let old = index(base)?
     let current = index(head)?
     let delta = Delta { added: [], removed: [], changed: [], impacted: [] }
@@ -127,6 +134,11 @@ priv fn safe_data(raw: str) -> str {
 pub fn main() -> u8 fails { std.sys.IoError, std.Malformed, std.json.Bad, InvalidGraph } {
     provide { std.sys.Host } {
         let args = std.os.args()
+        if args.len() == 2 && args[0] == "--check" {
+            let graph = parse(std.sys.Fs.read_text(args[1])?)?
+            let _ = index(graph)?
+            return 0
+        }
         if args.len() < 3 || args.len() > 4 {
             std.sys.Stdio.eprintln("Usage: xray VIEWER.html HEAD.json REPORT.html [BASE.json]")
             return 2
@@ -142,7 +154,13 @@ pub fn main() -> u8 fails { std.sys.IoError, std.Malformed, std.json.Bad, Invali
         if args.len() == 4 {
             let before = std.sys.Fs.read_text(args[3])?
             let base = parse(before)?
-            let delta = compare(base, head)?
+            let delta = compare(base, head) catch {
+                ProviderMismatch {} => {
+                    std.sys.Stdio.eprintln("Cannot compare snapshots from different providers.")
+                    return 2
+                }
+                InvalidGraph {} => fail InvalidGraph {}
+            }
             report.push(",\"base\":")
             report.push(safe_data(before))
             report.push(",\"delta\":")
@@ -165,18 +183,18 @@ priv fn fixture(id: str, targets: Vec<str>, fingerprint: str) -> Node {
 test "reverse impact crosses cycles and preserves direct changes" {
     let a = fixture("endpoint", ["a"], "same")
     let b = fixture("a", ["b"], "same")
-    let old = Graph { version: 1, nodes: [a.clone(), b.clone(), fixture("b", ["a"], "old")] }
-    let head = Graph { version: 1, nodes: [a, b, fixture("b", ["a"], "new")] }
+    let old = Graph { version: 1, provider: .None, nodes: [a.clone(), b.clone(), fixture("b", ["a"], "old")] }
+    let head = Graph { version: 1, provider: .None, nodes: [a, b, fixture("b", ["a"], "new")] }
     let delta = compare(old, head)?
     assert delta.changed == ["b"]
     assert delta.impacted == ["endpoint", "a"]
 }
 
 test "edge rewiring and deletion report affected callers" {
-    let old = Graph { version: 1, nodes: [
+    let old = Graph { version: 1, provider: .None, nodes: [
         fixture("api", ["caller"], "a"), fixture("caller", ["gone"], "b"), fixture("gone", [], "c")
     ] }
-    let head = Graph { version: 1, nodes: [
+    let head = Graph { version: 1, provider: .None, nodes: [
         fixture("api", ["caller"], "a"), fixture("caller", ["new"], "b"), fixture("new", [], "c")
     ] }
     let delta = compare(old, head)?
@@ -187,12 +205,21 @@ test "edge rewiring and deletion report affected callers" {
 }
 
 test "reject dangling edges and duplicate ids" {
-    let broken = Graph { version: 1, nodes: [fixture("api", ["missing"], "")] }
-    let duplicates = Graph { version: 1, nodes: [fixture("x", [], ""), fixture("x", [], "")] }
+    let broken = Graph { version: 1, provider: .None, nodes: [fixture("api", ["missing"], "")] }
+    let duplicates = Graph { version: 1, provider: .None, nodes: [fixture("x", [], ""), fixture("x", [], "")] }
     assert (try index(broken)).is_err()
     assert (try index(duplicates)).is_err()
 }
 
 test "source cannot terminate the data block" {
     assert safe_data("</script>") == "\\u003c/script>"
+}
+
+test "provider identities are optional for old snapshots and must agree when present" {
+    let first = parse("{\"version\":1,\"nodes\":[],\"provider\":\"one\"}")?
+    let second = parse("{\"version\":1,\"nodes\":[],\"provider\":\"two\"}")?
+    let legacy = parse("{\"version\":1,\"nodes\":[]}")?
+    let invalid: Option<Delta> = try compare(first, second)
+    assert invalid.is_none()
+    let _ = compare(first, legacy)?
 }

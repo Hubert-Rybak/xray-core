@@ -14,3 +14,10 @@ __pycache__/
 
 /examples/**/bin/
 /examples/**/obj/
+
+# Local output from documented examples
+/storefront.html
+/shipping.html
+/shipping.json
+/head.json
+/changes.html

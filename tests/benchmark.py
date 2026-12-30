@@ -29,7 +29,7 @@ with tempfile.TemporaryDirectory() as tmp:
             lines.append(f'  public static int Step{k}(int value) {{ if (value <= 0) return 0; return {call}; }}')
         (path/f'Part{i}.cs').write_text('\n'.join(lines+['}']))
     head,base,out = path/'head.json', path/'base.json', path/'report.html'
-    scan = measure('scan',path,head)
+    scan = measure('scan','--provider','csharp',path,head)
     graph = json.loads(head.read_text())
     assert len(graph['nodes'])==files*50
     assert sum(len(n['targets']) for n in graph['nodes'])==files*50-1

@@ -50,19 +50,13 @@ function evaluate(e, env) {
 function sample(n) {
   const obj = Object.create(null);
   for (const p of n.parameters) {
-    obj[p.name] = /^(int|long|double|float|decimal|short|byte)\??$/.test(p.type)
-      ? 1
-      : p.type === 'bool'
-        ? true
-        : p.type === 'string'
-          ? ''
-          : Object.create(null);
+    if (Object.hasOwn(p, 'example')) obj[p.name] = p.example;
   }
   function visit(e, guess = true, depth = 0) {
     if (!e) return;
     if (e.path) {
       const parts = e.path.split('.');
-      if (depth && !Object.hasOwn(obj, parts[0])) return;
+      if (depth && !n.parameters.some((p) => p.name === parts[0])) return;
       let cursor = obj;
       for (const part of parts.slice(0, -1)) {
         if (!cursor || typeof cursor !== 'object') return;
@@ -83,11 +77,15 @@ function sample(n) {
       if (s.target && depth < 3 && !seen.has(s.target)) {
         seen.add(s.target);
         const child = current.nodes.get(s.target);
-        if (child.parameters.every((p) => Object.hasOwn(obj, p.name))) inspect(child.steps, depth + 1);
+        if (child.parameters.every((p) => n.parameters.some((parent) => parent.name === p.name)))
+          inspect(child.steps, depth + 1);
       }
     }
   }
   inspect(n.steps, 0);
+  for (const p of n.parameters) {
+    if (!Object.hasOwn(obj, p.name)) obj[p.name] = Object.create(null);
+  }
   return JSON.stringify(obj, null, 2);
 }
 function simulate(root, input, revision) {
@@ -154,7 +152,7 @@ function traceRows(run, interactive) {
     run.log
       .map(
         ([v, text, outcome]) => `<div class="result">
-    ${interactive ? btn('trace:' + indices.get(v.id), clip(method(v)) + icon('arrow', 13), 'small') : '<div class="small">' + esc(method(v)) + '</div>'}
+    ${interactive ? btn('trace:' + indices.get(v.id), clip(symbolName(v)) + icon('arrow', 13), 'small') : '<div class="small">' + esc(symbolName(v)) + '</div>'}
     <span class="status ${outcome === 'yes' ? 'added' : outcome === 'unknown' ? 'changed' : 'impacted'}">${esc(outcome)}</span> ${esc(text)}</div>`,
       )
       .join('') || '<p class="small">No decisions or explicit exits.</p>'
@@ -175,7 +173,9 @@ function comparison() {
     i++;
   }
   const line = (r) =>
-    r ? '<strong>' + esc(r[2]) + '</strong> · ' + esc(method(r[0])) + ' · ' + esc(r[1]) : 'End of trace';
+    r
+      ? '<strong>' + esc(r[2]) + '</strong> · ' + esc(symbolName(r[0])) + ' · ' + esc(r[1])
+      : 'End of trace';
   const difference =
     i === a.length && i === b.length
       ? '<div class="note">Same recorded branch outcomes and exit expressions for this input.</div>'
@@ -200,13 +200,13 @@ function scenarioForm(n) {
     draftId = root.id;
   }
   return `<div class="padded"><h3>${esc(full(root))}</h3>
-  <p class="small">Edit the JSON input to explore simple conditions. This estimate skips external calls and uses JavaScript numbers. It never runs C#.</p>
+  <p class="small">Edit the JSON input to explore simple conditions. This estimate skips external calls and uses JavaScript numbers. It never executes source code.</p>
   <textarea id="input" aria-label="Scenario input" spellcheck="false">${esc(draft)}</textarea>
   <div class="row">${btn('simulate', icon('play') + 'Trace path', 'primary')}${btn('clear', 'Clear', 'outline')}${btn('details', 'Details', 'small')}</div>
   <div id="error" class="error" role="alert"></div>
   ${
     scenario
-      ? `${comparison()}<div class="note">Highlighted steps are possible with this input. Unknown conditions stop that method. Calls can have other side effects.</div>
+      ? `${comparison()}<div class="note">Highlighted steps are possible with this input. Unknown conditions stop that flow. Calls can have other side effects.</div>
   <h4>Current trace · ${one(scenario.visits.size, 'symbol')}</h4>
   ${traceRows(scenario, true)}`
       : ''

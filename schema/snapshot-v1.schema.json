@@ -1,0 +1,100 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Xray snapshot v1",
+  "type": "object",
+  "required": ["version", "name", "files", "warnings", "nodes"],
+  "properties": {
+    "version": {"const": 1},
+    "provider": {"type": "string", "pattern": "^[a-z][a-z0-9_-]*$"},
+    "language": {"type": "string"},
+    "name": {"type": "string"},
+    "files": {"type": "integer", "minimum": 0},
+    "warnings": {"type": "array", "items": {"type": "string"}},
+    "nodes": {"type": "array", "items": {"$ref": "#/$defs/node"}}
+  },
+  "$defs": {
+    "identity": {"type": "string", "minLength": 1},
+    "line": {"type": "integer", "minimum": 1},
+    "node": {
+      "type": "object",
+      "required": ["id", "fingerprint", "entry", "label", "owner", "file", "line", "code", "parameters", "targets", "steps"],
+      "properties": {
+        "id": {"$ref": "#/$defs/identity"},
+        "fingerprint": {"type": "string"},
+        "entry": {"type": "string"},
+        "entryGroup": {"type": "string"},
+        "label": {"type": "string"},
+        "symbol": {"type": "string"},
+        "owner": {"type": "string"},
+        "file": {"type": "string"},
+        "line": {"$ref": "#/$defs/line"},
+        "code": {"type": "string"},
+        "parameters": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name", "type"],
+            "properties": {
+              "name": {"type": "string"},
+              "type": {"type": "string"},
+              "example": {"type": ["boolean", "number", "string", "null"]}
+            }
+          }
+        },
+        "targets": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/identity"}},
+        "steps": {"$ref": "#/$defs/steps"}
+      }
+    },
+    "steps": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["kind", "line", "text"],
+        "properties": {
+          "kind": {"enum": ["call", "return", "throw", "assign", "branch", "opaque"]},
+          "line": {"$ref": "#/$defs/line"},
+          "text": {"type": "string"},
+          "name": {"type": "string"},
+          "expr": {"$ref": "#/$defs/expression"},
+          "target": {"$ref": "#/$defs/identity"},
+          "binding": {"type": "string"},
+          "result": {"type": "integer"},
+          "args": {"type": "object", "additionalProperties": {"$ref": "#/$defs/expression"}},
+          "yes": {"$ref": "#/$defs/steps"},
+          "no": {"$ref": "#/$defs/steps"}
+        },
+        "allOf": [
+          {"if": {"properties": {"kind": {"const": "branch"}}}, "then": {"required": ["yes", "no"]}},
+          {"if": {"properties": {"kind": {"const": "opaque"}}}, "then": {"required": ["yes"]}},
+          {"if": {"properties": {"kind": {"const": "assign"}}}, "then": {"required": ["name"]}}
+        ]
+      }
+    },
+    "expression": {
+      "oneOf": [
+        {"type": "null"},
+        {"type": "object", "required": ["path"], "properties": {"path": {"type": "string"}}},
+        {"type": "object", "required": ["result"], "properties": {"result": {"type": "integer"}}},
+        {
+          "type": "object",
+          "required": ["literal"],
+          "properties": {
+            "literal": {"const": true},
+            "value": {"type": ["boolean", "number", "string", "null"]},
+            "isNull": {"const": true}
+          },
+          "anyOf": [{"required": ["value"]}, {"required": ["isNull"]}]
+        },
+        {
+          "type": "object",
+          "required": ["op"],
+          "properties": {
+            "op": {"enum": ["==", "!=", "<", "<=", ">", ">=", "&&", "||", "+", "-", "*", "!"]},
+            "left": {"$ref": "#/$defs/expression"},
+            "right": {"$ref": "#/$defs/expression"}
+          }
+        }
+      ]
+    }
+  }
+}

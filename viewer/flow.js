@@ -25,7 +25,7 @@ function scaleTo(z, x = canvas.clientWidth / 2, y = canvas.clientHeight / 2) {
   transform();
 }
 function fit(initial = false) {
-  if (!box || canvas.hidden) return;
+  if (!box || !canvas.isConnected || canvas.hidden) return;
   const w = canvas.clientWidth,
     h = canvas.clientHeight;
   const max = Math.min((w - 46) / box.w, (h - 86) / box.h, 1);
@@ -112,7 +112,10 @@ function describe(s, n) {
   const target = current.nodes.get(s.target);
   switch (s.kind) {
     case 'entry':
-      return [n.entry ? full(n) : n.label, n.owner + (method(n) !== n.label ? ' · ' + method(n) : '')];
+      return [
+        n.entry ? full(n) : n.label,
+        n.owner + (symbolName(n) !== n.label ? ' · ' + symbolName(n) : ''),
+      ];
     case 'branch':
       return [s.text, 'Condition'];
     case 'return':
@@ -163,7 +166,7 @@ function drawFlow(n) {
     const target = current.nodes.get(s.target);
     const [title, subtitle] = describe(s, n);
     const traced = scenario?.visits.get(n.id);
-    const cls = traced && i && s.text !== 'End of method' ? (traced.has(s) ? ' traced' : ' dim') : '';
+    const cls = traced && i && s.text !== 'End of flow' ? (traced.has(s) ? ' traced' : ' dim') : '';
     const inner = `<span class="glyph ${esc(s.kind)}">${icon(s.kind, 19)}</span><div><strong>${esc(title)}</strong><small>${esc(subtitle)}</small></div>`;
     return `<div class="node ${esc(s.kind)}${cls}${(!selected && !i) || selected === s ? ' selected' : ''}" data-step="${i}" style="top:${y}px;left:${x - W / 2}px;width:${W}px;height:${H}px">
       ${btn('pick:' + i, inner, 'pick', title + ' · line ' + s.line)}
@@ -212,7 +215,7 @@ function drawFlow(n) {
   const result = draw(prepare(n.steps), 0, H + gap, [{ x: 0, y: H }]);
   if (result.exits.length && n.steps.length) {
     html += place(
-      { kind: 'return', text: 'End of method', line: n.line + n.code.split('\n').length - 1 },
+      { kind: 'return', text: 'End of flow', line: n.line + n.code.split('\n').length - 1 },
       0,
       result.end + gap,
       result.exits,

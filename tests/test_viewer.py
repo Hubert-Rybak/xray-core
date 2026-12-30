@@ -76,7 +76,10 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
     p.fill('#search', 'order')
     assert '/order' in p.inner_text('#tree')
     p.set_viewport_size(dict(width=375,height=750))
+    # A pending resize must ignore a detached canvas when a report is replaced.
     p.set_content('<html></html>')
+    p.evaluate('() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))')
+    assert not errors, errors
     p.goto('about:blank')
     p.set_content(out.read_text())
     action('overview')

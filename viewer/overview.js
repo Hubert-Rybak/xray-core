@@ -53,7 +53,7 @@ function overview() {
     groups.filter((g) => !g.entry && (g.to.size || [...g.from].some((p) => p.entry))),
     groups.filter((g) => !g.entry && !g.to.size && ![...g.from].some((p) => p.entry)),
   ];
-  const headings = ['Entry points', 'Components', 'Other types'];
+  const headings = ['Entry points', 'Components', 'Other components'];
   const height = Math.max(...lanes.map((l) => l.length)) * 86;
   let col = 0,
     html = '',
@@ -76,7 +76,7 @@ function overview() {
         : '<span class="glyph">' + icon('symbol', 19) + '</span>';
       const label = g.entry
         ? g.members[0].owner
-        : one(g.members.length, 'method') + ' · ' + one(g.from.size, 'caller');
+        : one(g.members.length, 'symbol') + ' · ' + one(g.from.size, 'caller');
       const changed = g.members.find(status);
       html += `<div data-group-id="${idx}" class="node" style="width:246px;height:64px;top:${y}px;left:${x}px">${btn(
         'group:' + idx,

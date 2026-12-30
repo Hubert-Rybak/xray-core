@@ -20,7 +20,7 @@ jobs:
     outputs:
       url: ${{ steps.upload.outputs.artifact-url }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           path: app
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -35,14 +35,14 @@ jobs:
             echo "Configure XRAY_CORE_REF and XRAY_CSHARP_REF with full commit SHAs."
             exit 1
           }
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           repository: Hubert-Rybak/xray-core
           ref: ${{ vars.XRAY_CORE_REF }}
           token: ${{ secrets.XRAY_READ_TOKEN }}
           path: xray-core
           persist-credentials: false
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           repository: Hubert-Rybak/xray-csharp
           ref: ${{ vars.XRAY_CSHARP_REF }}
@@ -58,7 +58,7 @@ jobs:
           sh "$RUNNER_TEMP/install-blood.sh" --version 0.0.26
           echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
       - name: Build Xray
-        run: ./xray-core/build.sh
+        run: ./xray-core/build.sh --with-provider xray-csharp
       - name: Map source
         env:
           XRAY_NAME: ${{ github.repository }}
@@ -70,8 +70,8 @@ jobs:
             git -C app worktree add --detach "$GITHUB_WORKSPACE/baseline" "$common"
             args+=(baseline)
           fi
-          xray-core/build/xray map app xray.html "${args[@]}"
-      - uses: actions/upload-artifact@v4
+          xray-core/build/xray map --provider csharp app xray.html "${args[@]}"
+      - uses: actions/upload-artifact@v6
         id: upload
         with:
           name: xray-${{ github.run_id }}-${{ github.run_attempt }}
@@ -85,7 +85,7 @@ jobs:
     permissions:
       pull-requests: write
     steps:
-      - uses: actions/github-script@v7
+      - uses: actions/github-script@v8
         env:
           ARTIFACT_URL: ${{ needs.map.outputs.url }}
         with:

@@ -51,7 +51,7 @@ with sync_playwright() as pw, TemporaryDirectory() as tmp:
         }
     """)
     report = source/'report.html'
-    subprocess.run([cli, 'map', source, report], check=True)
+    subprocess.run([cli, 'map', '--provider', 'csharp', source, report], check=True)
     page.goto('about:blank')
     page.set_content(report.read_text())
     assert page.locator('[data-action=diff]').count() == 0

@@ -65,12 +65,23 @@ const badge = (n) => (status(n) ? `<span class="status ${status(n)}">${status(n)
 const dot = (n) => (status(n) ? `<span class="dot ${status(n)}" title="${status(n)}"></span>` : '');
 const tag = (n) =>
   n.entry ? `<span class="tag ${esc(n.entry)}">${esc(n.entry)}</span>` : icon('call', 15);
-const method = (n) =>
-  n.entry && n.id.startsWith('M:') ? n.id.slice(2).split('(')[0].split('.').pop() : n.label;
+// A provider owns its symbol identities. IDs are opaque graph keys.
+const symbolName = (n) => n.symbol || n.label;
 const full = (n) => (n.entry ? n.entry + ' ' + n.label : n.owner + '.' + n.label);
 const path = (n, line) => `<div class="path">${icon('file', 14)}${esc(n.file)}:${line || n.line}</div>`;
-const api = (n) => n.entry && !['UI', 'CMD', 'MAIN'].includes(n.entry);
-const first = head.nodes.find(api) || head.nodes.find((n) => n.entry) || head.nodes[0];
+const first = head.nodes.find((n) => n.entry) || head.nodes[0];
+const entries = new Map(),
+  internal = [];
+for (const n of head.nodes) {
+  if (!n.entry) {
+    internal.push(n);
+    continue;
+  }
+  const title = n.entryGroup || 'Entry points';
+  if (!entries.has(title)) entries.set(title, []);
+  entries.get(title).push(n);
+}
+const explorerGroups = [...entries, ['Internal symbols', internal]];
 let mode = 'map',
   trail = first ? [first] : [],
   selected,
@@ -106,6 +117,7 @@ function about() {
   $('about').innerHTML =
     `<div class="row"><h2>Analysis details</h2>${btn('dismiss', icon('close'), 'push', 'Close')}</div>
   <p>${esc(head.name)} · ${one(head.files, 'file')} · ${one(head.nodes.length, 'symbol')} · ${head.nodes.filter((n) => n.entry).length} entry points</p>
+  ${head.provider ? '<p>Provider <code>' + esc(head.provider) + '</code> ' + esc(head.language) + ' · Snapshot v' + esc(head.version) + '</p>' : ''}
   <p>This offline map contains source snapshots. Keep it within the repository’s access boundary.</p>
   <p>Source analysis can miss dynamic calls, generated code and runtime wiring. A possible implementation is inferred from available source. Impacts are potential caller relationships. Scenarios estimate simple conditions without running the application.</p>
   ${[head, base]
@@ -123,7 +135,7 @@ $('menu').onclick = () => {
   if (mobile()) showPanel(false);
 };
 $('panel').onclick = () => showPanel(main.classList.contains('hide-right'));
-const closed = new Set(['Methods']);
+const closed = new Set(['Internal symbols']);
 
 function item(n, action = 'open', label = n.label) {
   return btn(
@@ -135,22 +147,18 @@ function item(n, action = 'open', label = n.label) {
 }
 function tree() {
   const q = $('search').value.toLowerCase().trim();
-  const matches = (n) => !q || [n.id, n.owner, n.file, full(n)].some((s) => s.toLowerCase().includes(q));
+  const matches = (n) =>
+    !q || [n.id, n.owner, n.file, full(n), symbolName(n)].some((s) => s.toLowerCase().includes(q));
   const groups =
     mode === 'diff'
       ? ['changed', 'added', 'removed', 'impacted'].map((k) => [
           k[0].toUpperCase() + k.slice(1),
           nodes.filter((n) => status(n) === k),
         ])
-      : [
-          ['API endpoints', head.nodes.filter(api)],
-          ['Desktop actions', head.nodes.filter((n) => ['UI', 'CMD'].includes(n.entry))],
-          ['Startup', head.nodes.filter((n) => n.entry === 'MAIN')],
-          ['Methods', head.nodes.filter((n) => !n.entry)],
-        ];
+      : explorerGroups;
   $('tree').innerHTML =
     groups
-      .map(([title, list]) => {
+      .map(([title, list], index) => {
         const found = list.filter(matches);
         if (!found.length) return '';
         const open =
@@ -158,15 +166,15 @@ function tree() {
           !closed.has(title) ||
           found.includes(active()) ||
           groups.every((g) => g[0] === title || !g[1].length);
-        return `<details data-group="${title}" ${open ? 'open' : ''}><summary>${icon('right', 14)}${title}${count(found.length)}</summary><div></div></details>`;
+        return `<details data-group="${index}" ${open ? 'open' : ''}><summary>${icon('right', 14)}${esc(title)}${count(found.length)}</summary><div></div></details>`;
       })
       .join('') ||
     empty(
       q ? 'No matching symbols' : mode === 'diff' ? 'No logic changes detected' : 'No symbols found',
     );
   for (const el of $('tree').querySelectorAll('details')) {
-    const title = el.dataset.group;
-    const list = groups.find((g) => g[0] === title)[1].filter(matches);
+    const [title, group] = groups[Number(el.dataset.group)];
+    const list = group.filter(matches);
     const pos = list.indexOf(active());
     if (pos >= 150) list.unshift(...list.splice(pos, 1));
     const container = el.querySelector('div');
