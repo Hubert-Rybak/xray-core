@@ -11,6 +11,16 @@ Copy [the C# workflow](../examples/github/xray.yml) to `.github/workflows/xray.y
 
 Use the template where same-repository workflow authors are trusted with the read token. Fork PRs skip these jobs. Dependabot and restricted organizations may withhold secrets or comment permissions. Snapshots can include source excerpts from both revisions. Keep reports within the repository's access boundary.
 
+## Choose a scan root
+
+For a large application, select the same relative directory in both revisions. Include the service hosts, shared projects, and relevant SQL scripts. A dedicated application directory keeps test methods out of the default map. Scan the full checkout when you need test callers. For example, with a `src` directory in both checkouts, run the following command after building the tools.
+
+```bash
+xray-core/build/xray map --provider csharp app/src xray.html baseline/src
+```
+
+Pin the same provider revision for both scans. Reports can include SQL script content and historical definitions. Review artifact access when widening the scan root.
+
 ## Change the language
 
 Replace the provider checkout, pinned revision and toolchain installation with those required by the new provider. The core accepts a trusted provider directory at build time or a direct executable at scan time.
@@ -48,5 +58,7 @@ if [[ -d baseline ]]; then
 fi
 "$xray" render "$work/head.json" xray.html "${args[@]}"
 ```
+
+To include baseline observations, repeat the trusted test build in a separate directory for the baseline and pass its observed snapshot as the final argument to `render`. Keep each revision's plans and traces separate. **Observed callers** supplements static impact when test data reaches an edit through a path missing from source.
 
 Upload only `xray.html` with the same access controls as the repository. Discard the temporary source overlay, raw observations and instrumented binaries. Use the [provider runtime guide](https://github.com/Hubert-Rybak/xray-csharp/blob/master/docs/runtime.md) for case filters, checkpointing and coverage.

@@ -9,6 +9,10 @@
     "language": {"type": "string"},
     "name": {"type": "string"},
     "files": {"type": "integer", "minimum": 0},
+    "sourceKinds": {"type": "array", "items": {
+      "type": "object", "required": ["label", "files"],
+      "properties": {"label": {"$ref": "#/$defs/identity"}, "files": {"type": "integer", "minimum": 0}}
+    }},
     "warnings": {"type": "array", "items": {"type": "string"}},
     "nodes": {"type": "array", "items": {"$ref": "#/$defs/node"}},
     "projects": {"type": "array", "items": {"$ref": "#/$defs/project"}},
@@ -26,6 +30,8 @@
         "fingerprint": {"type": "string"},
         "entry": {"type": "string"},
         "entryGroup": {"type": "string"},
+        "group": {"$ref": "#/$defs/identity"},
+        "exposures": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/exposure"}},
         "label": {"type": "string"},
         "symbol": {"type": "string"},
         "owner": {"type": "string"},
@@ -68,6 +74,8 @@
           "no": {"$ref": "#/$defs/steps"},
           "choices": {"type": "array", "items": {"$ref": "#/$defs/choice"}, "minItems": 1},
           "contract": {"type": "string"},
+          "callback": {"$ref": "#/$defs/callback"},
+          "dependency": {"$ref": "#/$defs/identity"},
           "decision": {"type": "integer", "minimum": 0}
         },
         "allOf": [
@@ -103,12 +111,64 @@
         }
       ]
     },
+    "exposure": {
+      "type": "object",
+      "required": ["name", "contract", "implementation", "declaredBy", "file", "line"],
+      "dependentRequired": {"registrationFile": ["registrationLine"], "registrationLine": ["registrationFile"]},
+      "properties": {
+        "name": {"$ref": "#/$defs/identity"},
+        "contract": {"$ref": "#/$defs/identity"},
+        "implementation": {"$ref": "#/$defs/identity"},
+        "declaredBy": {"$ref": "#/$defs/identity"},
+        "file": {"$ref": "#/$defs/identity"},
+        "line": {"$ref": "#/$defs/line"},
+        "registrationFile": {"$ref": "#/$defs/identity"},
+        "registrationLine": {"$ref": "#/$defs/line"},
+        "project": {"$ref": "#/$defs/identity"},
+        "action": {"type": "string"},
+        "address": {"type": "string"}
+      }
+    },
+    "origin": {
+      "type": "object",
+      "required": ["implementation", "via", "file", "line"],
+      "properties": {
+        "implementation": {"$ref": "#/$defs/identity"},
+        "via": {"$ref": "#/$defs/identity"},
+        "file": {"$ref": "#/$defs/identity"},
+        "line": {"$ref": "#/$defs/line"},
+        "guard": {"type": "string"},
+        "components": {"type": "array", "items": {"$ref": "#/$defs/identity"}},
+        "site": {"$ref": "#/$defs/identity"},
+        "parent": {"$ref": "#/$defs/identity"},
+        "when": {"$ref": "#/$defs/expression"}
+      }
+    },
+    "callback": {
+      "type": "object",
+      "required": ["via", "parameter", "file", "line", "conditional", "captures"],
+      "properties": {
+        "via": {"$ref": "#/$defs/identity"},
+        "parameter": {"$ref": "#/$defs/identity"},
+        "file": {"$ref": "#/$defs/identity"},
+        "line": {"$ref": "#/$defs/line"},
+        "conditional": {"type": "boolean"},
+        "guard": {"type": "string"},
+        "when": {"$ref": "#/$defs/expression"},
+        "captures": {"type": "boolean"}
+      }
+    },
     "choice": {
       "type": "object",
       "required": ["target", "binding"],
+      "not": {"required": ["registrations", "registrationRefs"]},
       "properties": {
         "target": {"$ref": "#/$defs/identity"},
         "binding": {"type": "string"},
+        "args": {"type": "object", "additionalProperties": {"$ref": "#/$defs/expression"}},
+        "origins": {"type": "array", "items": {"$ref": "#/$defs/origin"}},
+        "registrationRefs": {"type": "array", "minItems": 1, "uniqueItems": true,
+          "items": {"type": "integer", "minimum": 0}},
         "registrations": {"type": "array", "items": {"$ref": "#/$defs/registration"}}
       }
     },

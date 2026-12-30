@@ -78,6 +78,10 @@ def check(snapshot):
     ids = {node['id'] for node in snapshot['nodes']}
     if len(ids) != len(snapshot['nodes']):
         raise ValueError('Duplicate symbol ID')
+    if 'sourceKinds' in snapshot:
+        unique(snapshot['sourceKinds'], 'label')
+        if sum(kind['files'] for kind in snapshot['sourceKinds']) != snapshot['files']:
+            raise ValueError('Source file totals disagree')
     unique(snapshot.get('projects', []), 'id')
     projects = {p['id'] for p in snapshot.get('projects', [])}
     for project in snapshot.get('projects', []):
@@ -93,11 +97,21 @@ def check(snapshot):
     decisions = set()
     for node in snapshot['nodes']:
         check_project(node)
+        if 'exposures' in node and not node['entry']:
+            raise ValueError('Public bindings require an entry point')
+        if 'group' in node and node['entry']:
+            raise ValueError('Dependency groups belong to internal symbols')
+        for binding in node.get('exposures', []):
+            check_project(binding)
         missing = set(node['targets']) - ids
         if missing:
             raise ValueError(f'{node["id"]}: missing targets {sorted(missing)}')
         calls = []
         for step in flatten(node['steps']):
+            if 'callback' in step and (step['kind'] != 'call' or 'target' not in step or 'dependency' in step):
+                raise ValueError('Callback requires a call target')
+            if 'dependency' in step and step['kind'] != 'call':
+                raise ValueError('Dependency belongs to a call step')
             if 'decision' in step:
                 key = node['id'], step['decision']
                 if key in decisions or step['kind'] != 'branch':
@@ -111,6 +125,8 @@ def check(snapshot):
                 calls.append(step['target'])
             for choice in choices:
                 calls.append(choice['target'])
+                if any(i >= len(snapshot.get('registrations', [])) for i in choice.get('registrationRefs', [])):
+                    raise ValueError('Missing registration reference')
                 for registration in choice.get('registrations', []):
                     check_project(registration)
         expected = list(dict.fromkeys(calls))

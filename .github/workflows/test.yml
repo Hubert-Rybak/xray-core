@@ -20,3 +20,4 @@ jobs:
           python3 tests/test_providers.py
           python3 tests/test_viewer.py
           python3 tests/test_evidence.py
+          python3 tests/test_extensions.py

@@ -1,9 +1,7 @@
 // Lay out structured decisions in lanes. A return or throw ends its own
 // lane and never connects to subsequent statements in the parent block.
-const W = 244,
-  H = 62,
-  gap = 36,
-  pitch = W + 36;
+const H = 62,
+  gap = 36;
 let zoom = 1,
   tx = 0,
   ty = 0,
@@ -87,6 +85,7 @@ function clean(list) {
     return !(
       s.kind === 'call' &&
       !s.target &&
+      !s.dependency &&
       !s.choices?.length &&
       next &&
       ['branch', 'assign', 'return', 'throw'].includes(next.kind) &&
@@ -109,12 +108,15 @@ function prepare(list) {
   }
   return { width, items };
 }
+function displayTarget(s) {
+  return current.nodes.get(s?.target || scenario?.chosenCalls.get(s)?.target);
+}
 function describe(s, n) {
-  const target = current.nodes.get(s.target);
+  const target = displayTarget(s);
   switch (s.kind) {
     case 'entry':
       return [
-        n.entry ? full(n) : n.label,
+        n.exposures?.length ? n.entry + ' ' + n.exposures[0].name : n.entry ? full(n) : n.label,
         n.owner + (symbolName(n) !== n.label ? ' · ' + symbolName(n) : ''),
       ];
     case 'branch': {
@@ -131,6 +133,18 @@ function describe(s, n) {
     case 'assign':
       return [s.text, 'Assignment'];
     default:
+      if (scenario?.chosenCalls.get(s))
+        return [
+          target.label,
+          (scenario.chosenCalls.get(s).assumed ? 'Assumed' : 'Factory') + ' · ' + target.owner,
+        ];
+      if (s.callback)
+        return [
+          target ? target.label : s.text,
+          (s.callback.conditional ? 'Possible callback' : 'Callback') + ' · ' + s.callback.via,
+        ];
+      if (s.dependency)
+        return [s.text, s.choices?.length > 1 ? one(s.choices.length, 'definition') : s.dependency];
       if (s.choices?.length > 1) return [s.text, s.choices.length + ' possible targets'];
       const calls = seenCalls(n.id, s.target);
       if (target && calls) return [target.label, target.owner + ' · ' + calls + '× observed'];
@@ -148,6 +162,9 @@ function drawFlow(n) {
     world.innerHTML = empty('No symbols found');
     return;
   }
+  const layout = prepare(n.steps);
+  const W = layout.width === 1 ? Math.max(244, Math.min(370, canvas.clientWidth - 52)) : 244;
+  const pitch = W + 36;
   const points = [],
     lines = [],
     labels = [],
@@ -170,10 +187,11 @@ function drawFlow(n) {
     const i = steps.push(s) - 1;
     points.push({ x, y });
     for (const f of from) edge(f, x, y);
-    const target = current.nodes.get(s.target);
+    const target = displayTarget(s);
     const [title, subtitle] = describe(s, n);
     const traced = scenario?.visits.get(n.id);
-    const cls = traced && i && s.text !== 'End of flow' ? (traced.has(s) ? ' traced' : ' dim') : '';
+    const cls =
+      traced && i && s.text !== 'End of flow' ? (traced.has(s) && !s.dependency ? ' traced' : ' dim') : '';
     const inner = `<span class="glyph ${esc(s.kind)}">${icon(s.kind, 19)}</span><div><strong>${esc(title)}</strong><small>${esc(subtitle)}</small></div>`;
     return `<div class="node ${esc(s.kind)}${cls}${(!selected && !i) || selected === s ? ' selected' : ''}" data-step="${i}" style="top:${y}px;left:${x - W / 2}px;width:${W}px;height:${H}px">
       ${btn('pick:' + i, inner, 'pick', title + ' · line ' + s.line)}
@@ -219,7 +237,7 @@ function drawFlow(n) {
     }
     return { exits, end: y - gap };
   }
-  const result = draw(prepare(n.steps), 0, H + gap, [{ x: 0, y: H }]);
+  const result = draw(layout, 0, H + gap, [{ x: 0, y: H }]);
   if (result.exits.length && n.steps.length) {
     html += place(
       { kind: 'return', text: 'End of flow', line: n.line + n.code.split('\n').length - 1 },

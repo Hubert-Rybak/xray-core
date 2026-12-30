@@ -36,7 +36,7 @@ function inspector() {
     right.innerHTML = html + scenarioForm(n);
     return;
   }
-  const target = current.nodes.get(selected?.target);
+  const target = displayTarget(selected);
   const object = target || n;
   const [name, kind] = selected ? describe(selected, n) : [symbolName(n), n.owner];
   html += `<div class="padded"><div class="symbol">${selected ? '<span class="glyph ' + esc(selected.kind) + '">' + icon(selected.kind, 19) + '</span>' : tag(n)}
@@ -79,7 +79,14 @@ function inspector() {
         section(
           'Control flow',
           '<p class="small">This block needs source review. Calls within it are possible dependencies.</p>',
-        ) + related('Calls', selected.yes.map((s) => current.nodes.get(s.target)).filter(Boolean));
+        ) +
+        related(
+          'Calls',
+          flattenSteps(selected.yes)
+            .filter((s) => !s.choices?.length)
+            .map((s) => current.nodes.get(s.target))
+            .filter(Boolean),
+        );
     } else if (selected.kind === 'call' && !selected.choices?.length) {
       html += section(
         'Call',
@@ -106,21 +113,35 @@ function inspector() {
     if (target)
       html += section(
         'Implementation',
-        path(target) + '<div class="small">' + esc(selected.binding) + '</div>',
+        path(target) +
+          '<div class="small">' +
+          esc(
+            scenario?.chosenCalls.get(selected)
+              ? 'Scenario selection. All candidates remain in the impact analysis.'
+              : selected.binding,
+          ) +
+          '</div>',
       );
     else if (n.entry && symbolName(n) !== n.label)
       html += section('Handler', '<code>' + esc(n.owner + '.' + symbolName(n)) + '</code>');
-    html += section(
-      'Parameters',
-      object.parameters
-        .map((p) => `<div class="row"><code>${esc(p.type)}</code>${esc(p.name)}</div>`)
-        .join('') || '<span class="small">No parameters</span>',
-    );
+    html += exposurePanel(object);
+    if (!object.group)
+      html += section(
+        'Parameters',
+        object.parameters
+          .map((p) => `<div class="row"><code>${esc(p.type)}</code>${esc(p.name)}</div>`)
+          .join('') || '<span class="small">No parameters</span>',
+      );
     html +=
       related(
         'Calls',
-        object.targets.map((id) => current.nodes.get(id)),
-      ) + related('Called by', current.callers.get(object.id) || [], 'open');
+        object.targets.map((id) => current.nodes.get(id)).filter((v) => !v.group),
+      ) +
+      related(
+        'Dependencies',
+        object.targets.map((id) => current.nodes.get(id)).filter((v) => v.group),
+      ) +
+      related('Called by', current.callers.get(object.id) || [], 'open');
     const extraCallees = (observedOut.get(object.id) || [])
       .filter((e) => !object.targets.includes(e.to))
       .map((e) => current.nodes.get(e.to));
@@ -200,10 +221,16 @@ function impactPanel(n) {
         '</div>'
       : '') +
     related('Affected entry points', upstream, 'open') +
+    related(
+      'Observed callers',
+      [...new Set(recordedPaths(n, true).map((row) => all.get(row.path[0].id)))],
+      'open',
+    ) +
     related('Changes downstream', downstream, 'open') +
+    exposurePanel(n) +
     section(
       'Review scope',
-      '<p class="small">Impact follows internal calls in both revisions. A reachable edit may affect behavior even when this symbol’s own source is unchanged.</p>',
+      '<p class="small">Static impact follows possible calls and dependencies in each revision. Observed callers add evidence from recorded links. Counts do not establish the order of one request.</p>',
     )
   );
 }
@@ -240,7 +267,8 @@ function impactPaths(root) {
         '<div class="sheet"><div class="handle">' +
         icon('map') +
         label +
-        ' call path</div><div class="chain">' +
+        (path.some((n) => n.group) ? ' dependency path' : ' call path') +
+        '</div><div class="chain">' +
         path
           .map((n) => btn('open:' + indices.get(n.id), clip(full(n)) + badge(n), 'outline', full(n)))
           .join(icon('arrow')) +
@@ -298,9 +326,14 @@ function drawDiff(n) {
       '<div class="note">This symbol has unchanged logic but can reach edited code. Select a dependency to inspect the change.</div>';
     html += impactPaths(n);
   }
+  if (status(n) === 'recorded') {
+    html +=
+      '<div class="note">A test recorded links from this caller to edited code. The static graph alone did not reach that edit. Counts can combine several invocations.</div>';
+    html += recordedChains(n);
+  }
   if (a && b && full(a) !== full(b))
     html += '<div class="note">' + esc(full(a)) + ' → ' + esc(full(b)) + '</div>';
-  html += dispatchSummary(a, b) + ruleSummary(a, b) + observedImpact(n);
+  html += exposureChanges(a, b) + dispatchSummary(a, b) + ruleSummary(a, b) + observedImpact(n);
   for (const [ids, word] of [
     [plus, 'Added'],
     [minus, 'Removed'],

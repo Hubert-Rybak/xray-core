@@ -209,6 +209,12 @@ h4,
   justify-content: space-between;
   padding: 15px 11px 9px 19px;
 }
+#info {
+  margin-left: auto;
+}
+#closeExplorer {
+  display: none;
+}
 .explore button,
 .bar button {
   color: var(--sub);
@@ -792,6 +798,10 @@ dialog ul {
   #left {
     width: min(310px, 94vw);
   }
+  #closeExplorer {
+    display: inline-flex;
+    margin-left: 8px;
+  }
   main {
     height: calc(100dvh - 56px);
   }
@@ -1264,5 +1274,110 @@ dialog ul {
   }
   .project-map > div {
     grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  }
+}
+.recorded {
+  --accent: #05706a;
+  --wash: #dcf5f2;
+}
+.binding,
+.origin {
+  padding: 10px 12px;
+  background: var(--soft);
+  border-radius: 7px;
+  color: #344967;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  line-height: 1.55;
+}
+.binding + .binding,
+.origin,
+.binding .path {
+  margin-top: 7px;
+}
+.binding .small {
+  margin-top: 10px;
+}
+.binding strong,
+.origin summary {
+  font-weight: 650;
+  color: var(--ink);
+}
+.origin summary {
+  white-space: normal;
+  display: list-item;
+  padding: 0;
+  text-overflow: unset;
+  cursor: pointer;
+}
+.origin[open] summary {
+  margin-bottom: 8px;
+}
+.origin code,
+.binding code {
+  white-space: normal;
+}
+.catalog-filters,
+.catalog-pages {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 14px;
+}
+.catalog-pages {
+  justify-content: flex-end;
+  align-items: center;
+  font-size: 12px;
+  color: var(--sub);
+}
+.catalog-filters select,
+.dispatch-picker select {
+  max-width: 100%;
+  min-width: 0;
+  background: white;
+  font: inherit;
+  color: var(--ink);
+  border: 1px solid #c9d6e8;
+  border-radius: 7px;
+  padding: 9px;
+}
+.catalog-filters select {
+  flex: 1 1 170px;
+}
+.catalog-row .group-label:first-of-type,
+.catalog-row .group-label:not(.catalog-meta) {
+  flex: 1.5;
+}
+.catalog-row .group-label {
+  text-align: left;
+}
+.dispatches {
+  margin-top: 16px;
+  padding: 12px;
+  border: 1px solid #cfddf5;
+  background: #f5f8ff;
+  border-radius: 9px;
+}
+.dispatch-picker {
+  display: block;
+  margin-top: 11px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.dispatch-picker select {
+  display: block;
+  width: 100%;
+  margin-top: 5px;
+}
+@media (max-width: 760px) {
+  .catalog-meta {
+    display: none;
+  }
+  .catalog-row {
+    gap: 7px;
+    padding: 12px;
+  }
+  .catalog-filters select {
+    flex: 1 1 130px;
   }
 }

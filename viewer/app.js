@@ -53,26 +53,57 @@ function graph(data) {
       if (!callers.has(id)) callers.set(id, []);
       callers.get(id).push(n);
     }
-  return { nodes, callers };
+  return { nodes, callers, registrations: data.registrations || [] };
 }
 const current = graph(head),
   before = base && graph(base);
-const statuses = new Map(Object.entries(delta || {}).flatMap(([k, ids]) => ids.map((id) => [id, k])));
+const statuses = new Map(
+  Object.entries(delta || {}).flatMap(([k, ids]) => ids.map((id) => [id, k === 'observed' ? 'recorded' : k])),
+);
 const all = new Map([...(before?.nodes || []), ...current.nodes]);
 const nodes = [...all.values()];
 const indices = new Map(nodes.map((n, i) => [n.id, i]));
 const status = (n) => statuses.get(n.id);
-const badge = (n) => (status(n) ? `<span class="status ${status(n)}">${status(n)}</span>` : '');
+const badge = (n) =>
+  status(n)
+    ? `<span class="status ${esc(status(n))}">${status(n) === 'recorded' ? 'Observed caller' : esc(status(n))}</span>`
+    : '';
 const dot = (n) => (status(n) ? `<span class="dot ${status(n)}" title="${status(n)}"></span>` : '');
 const tag = (n) => (n.entry ? `<span class="tag ${esc(n.entry)}">${esc(n.entry)}</span>` : icon('call', 15));
 // A provider owns its symbol identities. IDs are opaque graph keys.
 const symbolName = (n) => n.symbol || n.label;
 const full = (n) => (n.entry ? n.entry + ' ' + n.label : n.owner + '.' + n.label);
 const path = (n, line) => `<div class="path">${icon('file', 14)}${esc(n.file)}:${esc(line || n.line)}</div>`;
-const first = head.nodes.find((n) => n.entry) || head.nodes[0];
+const first = head.nodes.find((n) => n.exposures?.length) || head.nodes.find((n) => n.entry) || head.nodes[0];
+const searchNames = (n) => [
+  n.id,
+  n.owner,
+  n.file,
+  full(n),
+  symbolName(n),
+  n.owner + '.' + symbolName(n),
+  n.group || '',
+  ...(n.exposures || []).flatMap((e) => [
+    e.name,
+    e.contract,
+    e.implementation,
+    e.declaredBy,
+    e.implementation + '.' + e.name,
+    e.registrationFile || '',
+    e.address || '',
+    e.action || '',
+  ]),
+];
+const matchesSymbol = (n, q) => !q || searchNames(n).some((s) => s.toLowerCase().includes(q));
 const entries = new Map(),
+  dependencies = new Map(),
   internal = [];
 for (const n of head.nodes) {
+  if (!n.entry && n.group) {
+    if (!dependencies.has(n.group)) dependencies.set(n.group, []);
+    dependencies.get(n.group).push(n);
+    continue;
+  }
   if (!n.entry) {
     internal.push(n);
     continue;
@@ -81,7 +112,7 @@ for (const n of head.nodes) {
   if (!entries.has(title)) entries.set(title, []);
   entries.get(title).push(n);
 }
-const explorerGroups = [...entries, ['Internal symbols', internal]];
+const explorerGroups = [...entries, ...dependencies, ['Internal symbols', internal]];
 let mode = 'map',
   trail = first ? [first] : [],
   selected,
@@ -99,6 +130,7 @@ if (mobile()) main.classList.add('hide-left');
 document.title = 'Xray • ' + head.name;
 $('repo').innerHTML = icon('repo', 17) + clip(head.name);
 $('info').innerHTML = icon('info', 17);
+$('closeExplorer').innerHTML = icon('close', 17);
 $('menu').innerHTML = icon('menu', 18);
 $('panel').innerHTML = icon('panel', 18);
 $('searchBox').insertAdjacentHTML('afterbegin', icon('search', 16));
@@ -118,6 +150,7 @@ function about() {
     `<div class="row"><h2>Analysis details</h2>${btn('dismiss', icon('close'), 'push', 'Close')}</div>
   <p>${esc(head.name)} · ${one(head.files, 'file')} · ${one(head.nodes.length, 'symbol')} · ${head.nodes.filter((n) => n.entry).length} entry points</p>
   ${head.provider ? '<p>Provider <code>' + esc(head.provider) + '</code> ' + esc(head.language) + ' · Snapshot v' + esc(head.version) + '</p>' : ''}
+  ${head.sourceKinds?.length ? '<p>' + head.sourceKinds.map((k) => esc(k.label) + ' · ' + one(k.files, 'file')).join(' &nbsp; ') + '</p>' : ''}
   <p>This offline map contains source snapshots. Keep it within the repository’s access boundary.</p>
   <p>Source analysis can miss dynamic calls, generated code and runtime wiring. A possible implementation is inferred from available source. Impacts are potential caller relationships. Scenarios estimate simple conditions without running the application.</p>
   ${[head, base]
@@ -134,8 +167,15 @@ $('menu').onclick = () => {
   main.classList.toggle('hide-left');
   if (mobile()) showPanel(false);
 };
+$('closeExplorer').onclick = () => {
+  main.classList.add('hide-left');
+  $('menu').focus();
+};
+$('search').onkeydown = (event) => {
+  if (event.key === 'Enter' && mobile() && mode === 'overview') $('closeExplorer').click();
+};
 $('panel').onclick = () => showPanel(main.classList.contains('hide-right'));
-const closed = new Set(['Internal symbols', 'Tests']);
+const closed = new Set(['Internal symbols', 'Tests', ...dependencies.keys()]);
 
 function item(n, action = 'open', label = n.label) {
   return btn(
@@ -147,12 +187,11 @@ function item(n, action = 'open', label = n.label) {
 }
 function tree() {
   const q = $('search').value.toLowerCase().trim();
-  const matches = (n) =>
-    !q || [n.id, n.owner, n.file, full(n), symbolName(n)].some((s) => s.toLowerCase().includes(q));
+  const matches = (n) => matchesSymbol(n, q);
   const groups =
     mode === 'diff'
-      ? ['changed', 'added', 'removed', 'impacted'].map((k) => [
-          k[0].toUpperCase() + k.slice(1),
+      ? ['changed', 'added', 'removed', 'impacted', 'recorded'].map((k) => [
+          k === 'recorded' ? 'Observed callers' : k[0].toUpperCase() + k.slice(1),
           nodes.filter((n) => status(n) === k),
         ])
       : mode === 'runtime'
@@ -190,7 +229,7 @@ function tree() {
         'beforeend',
         list
           .slice(limit, limit + 150)
-          .map((n) => item(n, 'open', n.entry ? n.label : full(n)))
+          .map((n) => item(n, 'open', n.entry || n.group ? n.label : full(n)))
           .join(''),
       );
       limit += 150;
@@ -260,7 +299,7 @@ function render() {
   $('scenario').innerHTML =
     icon('play') + '<span class="label">' + (scenario ? 'View scenario' : 'Run scenario') + '</span>';
   $('scenario').title = 'Run scenario';
-  $('scenario').disabled = !n || !current.nodes.has(n.id);
+  $('scenario').disabled = !n || !!n.group || !current.nodes.has(n.id);
   $('crumbs').innerHTML = trail
     .map((v, i) => (i === trail.length - 1 ? '<b>' + esc(full(v)) + '</b>' : btn('crumb:' + i, esc(v.label))))
     .join(icon('right', 13));
@@ -278,6 +317,7 @@ function render() {
   }
   if (mode === 'overview') {
     $('crumbs').innerHTML = overviewTabs();
+    $('crumbs').querySelector('.current-lens')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     if (lens !== 'components') {
       architecture();
       return;

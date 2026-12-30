@@ -14,6 +14,7 @@ python3 -m playwright install chromium
 python3 tests/test_providers.py
 python3 tests/test_viewer.py
 python3 tests/test_evidence.py
+python3 tests/test_extensions.py
 ```
 
 Set `CHROMIUM` to an installed executable to skip the browser download. These tests run without .NET. For cross-repository changes, check out the C# provider beside the core and install the .NET 10 SDK.

@@ -14,7 +14,7 @@ def inline_svg(filename):
 
 shell = (viewer / 'shell.html').read_text()
 scripts = '\n'.join((viewer / (name + '.js')).read_text()
-                    for name in ['app', 'flow', 'overview', 'evidence', 'architecture', 'details', 'scenario', 'events'])
+                    for name in ['app', 'flow', 'overview', 'evidence', 'architecture', 'catalog', 'details', 'impact', 'dispatch', 'scenario', 'events'])
 Path(sys.argv[1]).write_text(shell.replace('<!--XRAY_ICON-->', inline_svg('xray.svg'))
                              .replace('<!--XRAY_WORDMARK-->', inline_svg('xray-on-dark.svg'))
                              .replace('/*XRAY_CSS*/', (viewer / 'style.css').read_text())

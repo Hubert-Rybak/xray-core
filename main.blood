@@ -11,10 +11,38 @@ priv struct Node {
 }
 
 @derive(std.Json)
+priv struct Edge {
+    from: str
+    to: str
+}
+
+@derive(std.Json)
+priv struct ObservedFlow {
+    entry: str
+    edges: Vec<Edge>
+}
+
+@derive(std.Json)
+priv struct ObservedCase {
+    runs: u64
+    edges: Vec<Edge>
+    flows: Option<Vec<ObservedFlow>>
+}
+
+@derive(std.Json)
+priv struct Runtime {
+    runs: u64
+    edges: Vec<Edge>
+    flows: Option<Vec<ObservedFlow>>
+    cases: Option<Vec<ObservedCase>>
+}
+
+@derive(std.Json)
 priv struct Graph {
     version: u64
     provider: Option<str>
     nodes: Vec<Node>
+    runtime: Option<Runtime>
 }
 
 @derive(std.Json)
@@ -23,6 +51,7 @@ priv struct Delta {
     removed: Vec<str>
     changed: Vec<str>
     impacted: Vec<str>
+    observed: Vec<str>
 }
 
 priv fn parse(raw: str) -> Graph fails { std.json.Bad } {
@@ -53,7 +82,108 @@ priv fn index(graph: Graph) -> Map<str, u64> fails { InvalidGraph } {
             if !ids.contains(target) { fail InvalidGraph {} }
         }
     }
+    if graph.runtime is .Some(data) {
+        validate_series(data.edges, data.flows, ids)?
+        if data.cases is .Some(cases) {
+            let remaining = data.runs
+            for item in cases {
+                if item.runs > remaining { fail InvalidGraph {} }
+                remaining -= item.runs
+                validate_series(item.edges, item.flows, ids)?
+            }
+        }
+    }
     ids
+}
+
+priv fn validate_edges(edges: Vec<Edge>, ids: Map<str, u64>) fails { InvalidGraph } {
+    for edge in edges {
+        if !ids.contains(edge.from) || !ids.contains(edge.to) { fail InvalidGraph {} }
+    }
+}
+
+priv fn validate_series(edges: Vec<Edge>, flows: Option<Vec<ObservedFlow>>, ids: Map<str, u64>) fails { InvalidGraph } {
+    validate_edges(edges, ids)?
+    if flows is .Some(items) {
+        for flow in items {
+            if !ids.contains(flow.entry) { fail InvalidGraph {} }
+            validate_edges(flow.edges, ids)?
+        }
+    }
+}
+
+// Each flow has its own reverse index. The index is proportional to the
+// recorded links, even when a large project has thousands of short tests.
+priv fn follow_observations(edges: Vec<Edge>, seeds: Set<str>, mut found: Set<str>) {
+    let rows: Map<str, u64> = Map.new()
+    let callers: Vec<Vec<str>> = []
+    let queue: Vec<str> = []
+    let seen: Set<str> = Set.new()
+    for edge in edges {
+        let row = rows.get(edge.to) ?? callers.len()
+        if row == callers.len() {
+            rows.insert(edge.to.clone(), row)
+            callers.push([])
+            if seeds.contains(edge.to) {
+                queue.push(edge.to.clone())
+                let _ = seen.insert(edge.to.clone())
+            }
+        }
+        callers[row].push(edge.from.clone())
+    }
+    let start: u64 = 0
+    while start < queue.len() {
+        if rows.lookup(queue[start]) is .Some(row) {
+            for id in callers[row] {
+                if !seen.contains(id) {
+                    let _ = seen.insert(id.clone())
+                    let _ = found.insert(id.clone())
+                    queue.push(id.clone())
+                }
+            }
+        }
+        start += 1
+    }
+}
+
+// A provider can include calls outside an entry scope or runs without
+// a case label. Keep these direct pairs without stitching together paths
+// from different starts or different cases in the aggregate graph.
+priv fn direct_observations(edges: Vec<Edge>, seeds: Set<str>, mut found: Set<str>) {
+    for edge in edges {
+        if seeds.contains(edge.to) {
+            let _ = found.insert(edge.from.clone())
+        }
+    }
+}
+
+priv fn follow_series(edges: Vec<Edge>, flows: Option<Vec<ObservedFlow>>, seeds: Set<str>, mut found: Set<str>) {
+    if flows is .Some(items) {
+        if !items.is_empty() {
+            for flow in items {
+                follow_observations(flow.edges, seeds, mut found)
+            }
+            direct_observations(edges, seeds, mut found)
+            return
+        }
+    }
+    follow_observations(edges, seeds, mut found)
+}
+
+priv fn observed_callers(graph: Graph, seeds: Set<str>, mut found: Set<str>) {
+    let .Some(data) = graph.runtime else { return }
+    if data.cases is .Some(cases) {
+        let total: u64 = 0
+        for item in cases {
+            follow_series(item.edges, item.flows, seeds, mut found)
+            total += item.runs
+        }
+        if !cases.is_empty() {
+            if total < data.runs { direct_observations(data.edges, seeds, mut found) }
+            return
+        }
+    }
+    follow_series(data.edges, data.flows, seeds, mut found)
 }
 
 // Reverse traversal from all edits together visits each node at most once,
@@ -96,7 +226,7 @@ priv fn compare(base: Graph, head: Graph) -> Delta fails { InvalidGraph, Provide
     }
     let old = index(base)?
     let current = index(head)?
-    let delta = Delta { added: [], removed: [], changed: [], impacted: [] }
+    let delta = Delta { added: [], removed: [], changed: [], impacted: [], observed: [] }
     let seeds: Set<str> = Set.new()
     for node in head.nodes {
         if old.lookup(node.id) is .Some(i) {
@@ -119,9 +249,14 @@ priv fn compare(base: Graph, head: Graph) -> Delta fails { InvalidGraph, Provide
     let affected: Set<str> = Set.new()
     propagate(base, old, seeds, mut affected)
     propagate(head, current, seeds, mut affected)
+    let observed: Set<str> = Set.new()
+    observed_callers(base, seeds, mut observed)
+    observed_callers(head, seeds, mut observed)
     for node in head.nodes {
         if affected.contains(node.id) && !seeds.contains(node.id) {
             delta.impacted.push(node.id.clone())
+        } else if observed.contains(node.id) && !seeds.contains(node.id) {
+            delta.observed.push(node.id.clone())
         }
     }
     delta
@@ -183,18 +318,18 @@ priv fn fixture(id: str, targets: Vec<str>, fingerprint: str) -> Node {
 test "reverse impact crosses cycles and preserves direct changes" {
     let a = fixture("endpoint", ["a"], "same")
     let b = fixture("a", ["b"], "same")
-    let old = Graph { version: 1, provider: .None, nodes: [a.clone(), b.clone(), fixture("b", ["a"], "old")] }
-    let head = Graph { version: 1, provider: .None, nodes: [a, b, fixture("b", ["a"], "new")] }
+    let old = Graph { version: 1, provider: .None, runtime: .None, nodes: [a.clone(), b.clone(), fixture("b", ["a"], "old")] }
+    let head = Graph { version: 1, provider: .None, runtime: .None, nodes: [a, b, fixture("b", ["a"], "new")] }
     let delta = compare(old, head)?
     assert delta.changed == ["b"]
     assert delta.impacted == ["endpoint", "a"]
 }
 
 test "edge rewiring and deletion report affected callers" {
-    let old = Graph { version: 1, provider: .None, nodes: [
+    let old = Graph { version: 1, provider: .None, runtime: .None, nodes: [
         fixture("api", ["caller"], "a"), fixture("caller", ["gone"], "b"), fixture("gone", [], "c")
     ] }
-    let head = Graph { version: 1, provider: .None, nodes: [
+    let head = Graph { version: 1, provider: .None, runtime: .None, nodes: [
         fixture("api", ["caller"], "a"), fixture("caller", ["new"], "b"), fixture("new", [], "c")
     ] }
     let delta = compare(old, head)?
@@ -205,8 +340,8 @@ test "edge rewiring and deletion report affected callers" {
 }
 
 test "reject dangling edges and duplicate ids" {
-    let broken = Graph { version: 1, provider: .None, nodes: [fixture("api", ["missing"], "")] }
-    let duplicates = Graph { version: 1, provider: .None, nodes: [fixture("x", [], ""), fixture("x", [], "")] }
+    let broken = Graph { version: 1, provider: .None, runtime: .None, nodes: [fixture("api", ["missing"], "")] }
+    let duplicates = Graph { version: 1, provider: .None, runtime: .None, nodes: [fixture("x", [], ""), fixture("x", [], "")] }
     assert (try index(broken)).is_err()
     assert (try index(duplicates)).is_err()
 }
@@ -222,4 +357,66 @@ test "provider identities are optional for old snapshots and must agree when pre
     let invalid: Option<Delta> = try compare(first, second)
     assert invalid.is_none()
     let _ = compare(first, legacy)?
+}
+
+test "runtime impact follows observed calls separately from static callers" {
+    let a = fixture("route", [], "a")
+    let b = fixture("relay", [], "b")
+    let old = Graph { version: 1, provider: .None, runtime: .None,
+        nodes: [a.clone(), b.clone(), fixture("leaf", [], "old")] }
+    let head = Graph { version: 1, provider: .None, runtime: .Some(Runtime {
+        runs: 1, edges: [Edge { from: "route", to: "relay" }, Edge { from: "relay", to: "leaf" }],
+        flows: .None, cases: .None
+    }), nodes: [a, b, fixture("leaf", [], "new")] }
+    let delta = compare(old, head)?
+    assert delta.changed == ["leaf"]
+    assert delta.impacted.is_empty()
+    assert delta.observed == ["route", "relay"]
+    assert compare(head, old)?.observed == ["route", "relay"]
+    assert compare(head, head)?.observed.is_empty()
+}
+
+test "recorded paths never cross entry scopes or named cases" {
+    let left = Edge { from: "a", to: "shared" }
+    let right = Edge { from: "shared", to: "b" }
+    let seeds: Set<str> = Set.new()
+    let _ = seeds.insert("b")
+    let found: Set<str> = Set.new()
+    follow_series([left.clone(), right.clone()], .Some([
+        ObservedFlow { entry: "a", edges: [left.clone()] },
+        ObservedFlow { entry: "c", edges: [right.clone()] }
+    ]), seeds, mut found)
+    assert found.contains("shared")
+    assert !found.contains("a")
+    let graph = Graph { version: 1, provider: .None, nodes: [], runtime: .Some(Runtime {
+        runs: 2, edges: [left.clone(), right.clone()], flows: .None, cases: .Some([
+            ObservedCase { runs: 1, edges: [left], flows: .None },
+            ObservedCase { runs: 1, edges: [right], flows: .None }
+        ])
+    }) }
+    observed_callers(graph, seeds, mut found)
+    assert !found.contains("a")
+    assert (try index(graph)).is_err()
+}
+
+test "partially labelled runs contribute direct evidence without mixing contexts" {
+    let first = Edge { from: "route", to: "shared" }
+    let last = Edge { from: "shared", to: "edited" }
+    let graph = Graph { version: 1, provider: .None, nodes: [], runtime: .Some(Runtime {
+        runs: 2, edges: [first.clone(), last.clone()], flows: .None, cases: .Some([
+            ObservedCase { runs: 1, edges: [first.clone()], flows: .None }
+        ])
+    }) }
+    let seeds: Set<str> = Set.new()
+    let _ = seeds.insert("edited")
+    let found: Set<str> = Set.new()
+    observed_callers(graph, seeds, mut found)
+    assert !found.contains("route")
+    assert found.contains("shared")
+    let separate: Set<str> = Set.new()
+    follow_series([first.clone(), last], .Some([
+        ObservedFlow { entry: "route", edges: [first] }
+    ]), seeds, mut separate)
+    assert !separate.contains("route")
+    assert separate.contains("shared")
 }

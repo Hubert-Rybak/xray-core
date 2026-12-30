@@ -1,6 +1,13 @@
 // Optional v1 metadata. Observations never change the static call graph.
 const projects = head.projects || [];
 const services = head.registrations || [];
+function choiceRegistrations(choice, revision = current) {
+  return (
+    choice.registrations ||
+    choice.registrationRefs?.map((i) => revision.registrations[i]).filter(Boolean) ||
+    []
+  );
+}
 const projectById = new Map(projects.map((p) => [p.id, p]));
 const cases = head.runtime?.cases || [];
 const skipped = new Map((head.runtime?.skipped || []).map((s) => [s.id, s.reason]));
@@ -117,31 +124,81 @@ function evidence(n, s) {
     const chart = outcome(n, s);
     return chart ? section('Observed outcomes', chart) : '';
   }
-  const descriptions = (s.kind === 'opaque' ? s.yes || [] : [s]).filter((step) => step.choices?.length);
-  return descriptions
-    .map((step) => {
-      const choices = step.choices
-        .map((c) => {
-          const target = current.nodes.get(c.target);
-          if (!target) return '';
-          const calls = seenCalls(n.id, c.target);
-          const registration = (c.registrations || [])
-            .map(
-              (r) => `
+  const callback = s.callback
+    ? section(
+        'Delegate invocation',
+        '<div class="binding"><strong>' +
+          esc(s.callback.via) +
+          '</strong><div>Parameter <code>' +
+          esc(s.callback.parameter) +
+          '</code></div>' +
+          (s.callback.guard
+            ? '<div>If <code>' + esc(s.callback.guard) + '</code></div>'
+            : s.callback.conditional
+              ? '<div>Conditional call</div>'
+              : '') +
+          path(s.callback) +
+          '<p>The callback belongs to this call site. The wrapper can also serve unrelated callers.</p></div>',
+      )
+    : '';
+  const descriptions = (s.kind === 'opaque' ? flattenSteps(s.yes || []) : [s]).filter(
+    (step) => step.choices?.length,
+  );
+  return (
+    callback +
+    descriptions
+      .map((step) => {
+        const choices = step.choices
+          .map((c) => {
+            const target = current.nodes.get(c.target);
+            if (!target) return '';
+            const calls = seenCalls(n.id, c.target);
+            const origins = (c.origins || [])
+              .map(
+                (origin) =>
+                  '<details class="origin"><summary>' +
+                  esc(origin.implementation) +
+                  '</summary>' +
+                  '<div>From <code>' +
+                  esc(origin.via) +
+                  '</code></div>' +
+                  (origin.guard ? '<div>If <code>' + esc(origin.guard) + '</code></div>' : '') +
+                  (origin.components?.length
+                    ? '<div>Constructs ' +
+                      origin.components.map((t) => '<code>' + esc(t) + '</code>').join(', ') +
+                      '</div>'
+                    : '') +
+                  path(origin) +
+                  '</details>',
+              )
+              .join('');
+            const registration = choiceRegistrations(c)
+              .map(
+                (r) => `
         <div class="registration"><b>${esc(r.lifetime)}</b>${r.key != null ? ' · key <code>' + esc(r.key) + '</code>' : ''}
         ${r.conditional ? ' · conditional' : ''}${r.openGeneric ? ' · open generic' : ''}
         ${r.order ? ' · position ' + esc(r.order) : ''}
         ${r.guard ? '<div>If <code>' + esc(r.guard) + '</code></div>' : ''}
         ${r.via ? '<div>' + esc(r.via) + '()</div>' : ''}${path(r)}</div>`,
-            )
-            .join('');
-          return `<div class="choice">${btn('drill:' + indices.get(c.target), clip(full(target)) + icon('right', 13), 'item')}
-        <div class="row small">${esc(c.binding)}${calls ? observedTag(calls) : ''}</div>${registration}</div>`;
-        })
-        .join('');
-      return section('Dispatch', '<code>' + esc(step.contract || step.text) + '</code>' + choices);
-    })
-    .join('');
+              )
+              .join('');
+            return `<div class="choice">${btn('drill:' + indices.get(c.target), clip(full(target)) + icon('right', 13), 'item')}
+        <div class="row small">${esc(c.binding)}${calls ? observedTag(calls) : ''}</div>${step.dependency ? path(target) : ''}${origins}${registration}</div>`;
+          })
+          .join('');
+        return section(
+          step.dependency || 'Dispatch',
+          '<code>' +
+            esc(step.contract || step.text) +
+            '</code>' +
+            (step.dependency && step.choices.length > 1
+              ? '<p class="small">Multiple definitions match. Check the deployed version.</p>'
+              : '') +
+            choices,
+        );
+      })
+      .join('')
+  );
 }
 
 let runtimeFocus;
@@ -260,7 +317,8 @@ function dispatchSummary(a, b) {
     return flattenSteps(node.steps).flatMap((step) =>
       (step.choices || []).flatMap((c) => {
         const target = g.nodes.get(c.target);
-        const declarations = c.registrations?.length ? c.registrations : [null];
+        const declarations = [...choiceRegistrations(c, g), ...(c.origins || [])];
+        if (!declarations.length) declarations.push(null);
         return declarations.map((r) => {
           const contract = step.contract || step.text;
           const name = target ? full(target) : c.target;
@@ -276,6 +334,8 @@ function dispatchSummary(a, b) {
             r?.openGeneric,
             r?.guard,
             r?.order,
+            r?.components,
+            r?.lifetime ? null : r?.via,
           ];
           const description = [
             r?.lifetime || c.binding,
@@ -283,6 +343,7 @@ function dispatchSummary(a, b) {
             r?.openGeneric ? 'open generic' : '',
             r?.order ? 'position ' + r.order : '',
             r?.guard ? 'if ' + r.guard : r?.conditional ? 'conditional' : '',
+            r?.components?.join(', '),
           ]
             .filter(Boolean)
             .join(' · ');

@@ -62,10 +62,13 @@ The minimum useful example below describes one command with a return value. The 
 | `version` | Integer 1. Unknown versions fail the native graph check. |
 | `provider`, `language` | Stable provider ID and human-readable language. Emit both for new providers. Older v1 snapshots may omit them. The core rejects diffs when both IDs are present and disagree. |
 | `name`, `files`, `warnings` | Display name, number of inspected files and human-readable analysis warnings. |
+| `sourceKinds` | Optional array of `{label, files}` counts by source kind. Labels are unique and the counts sum to `files`. |
 | `nodes[].id` | Unique, nonempty string stable across line moves. Include enough context to disambiguate overloads. |
 | `fingerprint` | Deterministic digest of relevant tokens and bindings. The core also compares `entry` and `targets`. Avoid hashing source locations or unrelated trivia. |
 | `entry` | Short tag such as `GET`, `CLI` or `EVENT`. Use an empty string for internal symbols. |
 | `entryGroup` | Optional explorer heading for entry points, such as “Commands”. The fallback is “Entry points”. |
+| `exposures` | Optional array of public bindings for a single entry. Several rows can lead to the same body and probe. |
+| `group` | Optional heading for an internal, non-executable source dependency such as a schema definition. These symbols appear in **Dependencies**. |
 | `label`, `symbol`, `owner` | Flow label, optional implementation name and enclosing component. The viewer groups internal symbols by owner and file. |
 | `file`, `line`, `code` | Repository-relative path, one-based first source line and corresponding source excerpt. All step line numbers are absolute within the file. |
 | `parameters` | Name and display type for each parameter. An optional primitive `example` seeds the scenario editor. |
@@ -86,6 +89,14 @@ Each step has `kind`, `text` and `line`. Additional fields depend on the kind.
 
 Represent expressions as data. Use a dot-separated `path`, a prior call's `result` key, `literal: true` with a primitive `value` or `isNull: true`, or an `op` with `left` and `right` expressions. Unary `!` and `-` use only `right`. Binary operators are `== != < <= > >= && || + - *`. Leave unsupported expressions absent or null. The viewer does not evaluate arbitrary source strings.
 
+### Public bindings and indirect calls
+
+These are optional v1 fields. A provider with one public name per entry and only direct calls can omit all of them.
+
+- Use `nodes[].exposures[]` on an entry when several public bindings can lead to the same symbol. Require `name`, `implementation`, `contract`, `declaredBy`, `file`, and `line`. The file and line locate the operation declaration. Supply `address`, `action`, and a host `project` when available. Supply `registrationFile` and `registrationLine` together. Their absence indicates a binding inferred from declarations. Include public identity changes in the node fingerprint.
+- A `call` with `callback` must point to a resolved `target`. Set `via` to the invoking wrapper, `parameter` to the delegate name, and `file` and `line` to the invocation site. Set `captures` when the target inherits the caller's environment before applying `args`. Set `conditional` when invocation is optional. A display-only `guard` and a data expression `when` can describe that condition. Attach the link to the caller that supplied the callback to avoid joining unrelated callers through a shared wrapper.
+- A `call` with `dependency` describes a source relationship. Use a short label such as `SQL read` or `Possible construction`. Include any matched targets in the graph for impact analysis. The viewer skips these steps during scenarios. A dependency cannot also be a callback.
+
 ### Optional project and dispatch evidence
 
 These fields extend v1. A provider can omit them independently.
@@ -93,6 +104,9 @@ These fields extend v1. A provider can omit them independently.
 - `projects[]` has `id`, `name`, `files` and `references` (an array of project IDs). Use `nodes[].project` for ownership. Keep build references separate from call targets.
 - `registrations[]` represents declared services. Each declaration needs `service`, `lifetime`, `file` and `line`. Supply `implementation`, `key`, `project`, `via` (declaring method), `conditional`, `guard`, `openGeneric` and one-based `order` when known. A declaration gives the user a source location and evidence for a binding.
 - A call can supply `contract` and a nonempty `choices` array. Each choice contains a distinct internal `target`, a `binding` explanation and optional `registrations` in the same format as above. For one bound choice, set the call's `target` to that same ID. Omit the call's `target` when several choices remain. Include **all** candidate IDs in the node's `targets`, deduplicated in first-use order. The viewer can then show alternatives and the impact pass can traverse all of them.
+- To share evidence across many call sites, a choice can use `registrationRefs`, a nonempty array of unique zero-based indexes into the same snapshot's `registrations`. Use either inline declarations or indexes on a given choice. Hash the meaning of the referenced declarations independently of their indexes.
+- Choice-level `args` map names in that target's signature to expressions evaluated in the caller. Optional `origins[]` carry `implementation`, `via`, `file`, and `line` for a construction site. Supply `guard` for display, `components` for nested type names, and `when` only for conditions that can be projected into the caller's environment. Automatic factory selection requires a known Boolean result for every candidate origin and exactly one matching target.
+- An origin's optional `site` is an opaque construction ID. A nested origin may name the enclosing construction in `parent`. Keep IDs distinct within a revision and stable across line moves. If a parent was selected and just one candidate has a matching argument, the viewer can follow it as an assumption. Manual choices never change the graph.
 - Include meaningful changes in dispatch metadata in `fingerprint` even when the caller's tokens are unchanged. Exclude line shifts, runtime counts and labels. The viewer compares candidate details when the symbol has changed.
 
 ### Optional runtime evidence
@@ -109,7 +123,7 @@ Collect runtime evidence separately from the normal provider invocation. An inst
 | `flows` | Optional per-entry subsets of `{entry, edges, branches}`. Use the entry symbol ID. Attribute edges to the active entry of the caller and outcomes to the active entry of the decision. |
 | `cases` | Optional named subsets with `label` (1–64 characters), `runs`, `symbols`, `edges`, `branches` and optional `flows`. Each run contributes to at most one label. |
 
-Use positive, exactly representable integer counts up to 2<sup>53</sup> − 1. Either branch arm can be zero. Subset totals must fit the aggregate counts. Supply both aggregate and per-entry data for a named case when filtering by entry. Runtime data belongs to the exact source snapshot it describes. Leave static targets and fingerprints unchanged. Current observations can explain a change without altering the diff.
+Use positive, exactly representable integer counts up to 2<sup>53</sup> − 1. Either branch arm can be zero. Subset totals must fit the aggregate counts. Supply both aggregate and per-entry data for a named case when filtering by entry. Runtime data belongs to the exact source snapshot it describes. Leave static targets and fingerprints unchanged.
 
 The [evidence fixture](tests/test_evidence.py) demonstrates two routes that share a service, take different branches and exercise a callback. The [C# runtime guide](https://github.com/Hubert-Rybak/xray-csharp/blob/master/docs/runtime.md) describes one collection strategy.
 
@@ -122,7 +136,9 @@ python3 scripts/check_snapshot.py shipping.json
 
 The [schema](schema/snapshot-v1.schema.json) checks viewer data. The checker also verifies unique IDs, references and the first-use ordering of targets. The native fast path checks the graph version, identities and links during scanning and rendering. Run the full checker in provider CI to catch malformed viewer metadata.
 
-Test a base and head that contain a changed rule, an unchanged caller, a removed edge and a cycle. Verify that changing only formatting produces no semantic edit. The packaged HTML contains `head` and, for comparisons, `base` and `delta` with disjoint `changed`, `added`, `removed` and `impacted` ID arrays.
+Test a base and head that contain a changed rule, an unchanged caller, a removed edge and a cycle. Verify that changing only formatting in language constructs with insignificant whitespace produces no semantic edit. The packaged HTML contains `head` and, for comparisons, `base` and `delta` with disjoint `changed`, `added`, `removed`, `impacted`, and `observed` ID arrays.
+
+`impacted` contains unchanged static callers. `observed` adds unchanged callers that reach an edit through recorded pairs alone. The traversal keeps revisions, named cases, and entry scopes separate. If only some runs are named, aggregate pairs outside those cases contribute direct callers only. The same rule applies to calls outside the available entry scopes. A provider supplying only aggregate data gets a traversal of that aggregate. Counters do not prove execution order. Adding observations to identical revisions produces no changes.
 
 ## 4. Install and select a provider
 

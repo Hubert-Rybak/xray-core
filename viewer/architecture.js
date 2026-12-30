@@ -1,14 +1,20 @@
 let lens = 'components';
 function overviewTabs() {
-  if (!projects.length && !services.length) return '<b>Repository overview</b>';
+  if (!projects.length && !services.length && !entries.size && !dependencies.size)
+    return '<b>Repository overview</b>';
   const labels = [
     ['components', 'Components'],
+    ['entries', 'Entry points'],
+    ['dependencies', 'Dependencies'],
     ['projects', 'Projects'],
     ['services', 'Registrations'],
   ];
   return labels
     .map(([key, label]) =>
-      (key === 'projects' && !projects.length) || (key === 'services' && !services.length)
+      (key === 'projects' && !projects.length) ||
+      (key === 'services' && !services.length) ||
+      (key === 'entries' && !entries.size) ||
+      (key === 'dependencies' && !dependencies.size)
         ? ''
         : btn('lens:' + key, label, lens === key ? 'current-lens' : ''),
     )
@@ -55,16 +61,18 @@ function registrationPanel(i) {
   const r = services[i];
   const callers = head.nodes.filter((n) =>
     flattenSteps(n.steps).some((s) =>
-      s.choices?.some((c) =>
-        c.registrations?.some(
-          (x) =>
-            x.file === r.file &&
-            x.line === r.line &&
-            x.service === r.service &&
-            x.implementation === r.implementation &&
-            x.key === r.key &&
-            x.order === r.order,
-        ),
+      s.choices?.some(
+        (c) =>
+          c.registrationRefs?.includes(i) ||
+          c.registrations?.some(
+            (x) =>
+              x.file === r.file &&
+              x.line === r.line &&
+              x.service === r.service &&
+              x.implementation === r.implementation &&
+              x.key === r.key &&
+              x.order === r.order,
+          ),
       ),
     ),
   );
@@ -102,6 +110,7 @@ function registrationPanel(i) {
   $('right').scrollTop = 0;
 }
 function architecture() {
+  if (lens === 'entries' || lens === 'dependencies') return catalog();
   const q = $('search').value.toLowerCase().trim();
   const projectMode = lens === 'projects',
     items = projectMode ? projects : services;

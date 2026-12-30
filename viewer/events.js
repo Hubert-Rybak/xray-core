@@ -4,6 +4,20 @@ document.addEventListener('click', (e) => {
   const [action, value] = button.dataset.action.split(':'),
     i = Number(value);
   switch (action) {
+    case 'catalog-tests':
+      catalogState.entries = { group: '', project: '', page: 0, tests: !catalogState.entries.tests };
+      catalog();
+      break;
+    case 'catalog-reset':
+      catalogState[lens] = { group: '', project: '', page: 0 };
+      $('search').value = '';
+      render();
+      break;
+    case 'catalog-prev':
+    case 'catalog-next':
+      catalogState[lens].page += action === 'catalog-next' ? 1 : -1;
+      catalog();
+      break;
     case 'runtime':
       mode = 'runtime';
       navigate(
@@ -48,6 +62,7 @@ document.addEventListener('click', (e) => {
       break;
     case 'overview':
       lens = 'components';
+      if (mobile()) main.classList.add('hide-left');
       mode = 'overview';
       selected = null;
       tab = 'details';
@@ -168,9 +183,45 @@ document.addEventListener('keydown', (e) => {
   }
   if (mode === 'map' && e.key === '0') fit();
 });
-if (measured && location.hash === '#runtime') {
-  mode = 'runtime';
-  const start = head.nodes.find((n) => n.entry && hits.has(n.id)) || head.nodes.find((n) => hits.has(n.id));
-  trail = start ? [start] : [];
+// A CI index can link directly into a downloaded file. Only look up IDs
+// already present in the report. The fragment never supplies source or code.
+function openFragment() {
+  const match = /^#(symbol|changes|runtime|entries|dependencies)(?:=(.*))?$/.exec(location.hash);
+  if (!match) return false;
+  const name = match[1];
+  let id;
+  try {
+    id = match[2] && decodeURIComponent(match[2]);
+  } catch {
+    return false;
+  }
+  let target;
+  if (name === 'symbol' && current.nodes.has(id)) {
+    mode = 'map';
+    target = current.nodes.get(id);
+  } else if (name === 'changes' && delta) {
+    mode = 'diff';
+    target = statuses.has(id)
+      ? all.get(id)
+      : nodes.find((n) => status(n) === 'changed') || nodes.find(status);
+  } else if (name === 'runtime' && measured) {
+    mode = 'runtime';
+    target = hits.has(id)
+      ? current.nodes.get(id)
+      : head.nodes.find((n) => n.entry && hits.has(n.id)) || head.nodes.find((n) => hits.has(n.id));
+  } else if ((name === 'entries' && entryRows.length) || (name === 'dependencies' && dependencyRows.length)) {
+    mode = 'overview';
+    lens = name;
+  } else return false;
+  $('search').value = '';
+  if (mode === 'overview') {
+    scenario = selected = null;
+    tab = 'details';
+    if (mobile()) main.classList.add('hide-left');
+    if (overlay()) showPanel(false);
+    render();
+  } else navigate(target);
+  return true;
 }
-render();
+window.addEventListener('hashchange', openFragment);
+if (!openFragment()) render();

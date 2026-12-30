@@ -143,6 +143,8 @@ for change in [
     lambda d: d['runtime']['cases'][1]['symbols'][0].update(count=3),
     lambda d: d['runtime']['edges'][0].update(count=0),
     lambda d: d['nodes'][2]['steps'][0]['yes'][0].update(target='Primary'),
+    lambda d: d['nodes'][2]['steps'][0]['yes'][0]['choices'][0].update(registrationRefs=[0]),
+    lambda d: d['nodes'][2]['steps'][0]['yes'][0]['choices'][1].update(registrationRefs=[2]),
 ]:
     bad = deepcopy(head)
     change(bad)
@@ -172,9 +174,39 @@ with tempfile.TemporaryDirectory() as work, sync_playwright() as pw:
     render(base)
     p.set_content(out.read_text())
     assert not any(json.loads(p.text_content('#data'))['delta'].values())
+    # Only B entered the callback. A used the same service in another case.
+    # Test observations supplied on either side of the change.
+    base['nodes'][5].update(fingerprint='old callback', code='old()')
+    for in_base in [False, True]:
+        if in_base:
+            base['runtime'] = head.pop('runtime')
+            current.write_text(json.dumps(head))
+        render(base)
+        p.goto('about:blank')
+        p.set_content(out.read_text())
+        delta = json.loads(p.text_content('#data'))['delta']
+        assert not delta['impacted'] and delta['observed'] == ['B', 'Service'], delta
+        p.locator('[data-action="diff"]').click()
+        assert 'Observed callers' in p.inner_text('#tree')
+        p.locator('#tree [data-action="open:1"]').click()
+        assert 'Declined <script>' in p.inner_text('#diff')
+        assert ('Base ·' if in_base else 'Current ·') in p.inner_text('#diff')
+        assert 'Demo.Service' in p.inner_text('.chain')
+        if not in_base:
+            p.select_option('#test-case', '1')
+            assert 'No recorded path' in p.inner_text('#diff')
+            p.select_option('#test-case', '2')
+            assert 'Demo.Callback' in p.inner_text('.chain')
+    head['runtime'] = base.pop('runtime')
+    # The current provider uses shared registration references. The base
+    # still has a v1 inline registration with a different lifetime.
+    primary = head['nodes'][2]['steps'][0]['yes'][0]['choices'][0]
+    del primary['registrations']
+    primary['registrationRefs'] = [0]
+    check(head)
+    current.write_text(json.dumps(head))
     base['registrations'][0]['lifetime'] = 'Transient'
     base['nodes'][2]['fingerprint'] = 'changed binding'
-    base['nodes'][5].update(fingerprint='old callback', code='old()')
     render(base)
     p.goto('about:blank')
     p.evaluate("location.hash='runtime'")

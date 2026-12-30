@@ -6,6 +6,10 @@ Xray Core now compares two source trees or saved snapshots in a single interacti
 
 ### Highlights
 
+- **Find an operation by its public name.** Filter entry points by group or project. Select a binding to inspect its implementation and host registration, including inherited operations that share a method.
+- **Trace a choice through layers.** Scenarios can follow a supported factory predicate or let you select an implementation and construction site. The trace marks assumptions and preserves the other candidates for review.
+- **Review database changes.** Providers can group file-backed dependencies such as SQL routines, tables, and migrations. Changes follow these links back to application code.
+- **Find additional callers in test runs.** If the source graph misses a path, **Observed callers** can show it from either revision. Recorded paths stay within a revision, named case, and entry context when available.
 - **Review a pull request offline.** The [GitHub Actions workflow](docs/ci.md) compares a pull request with its merge base and links the HTML report from a single comment. The report includes both revisions.
 - **Compare scenarios.** Enter one JSON input to find the first decision or exit that differs between revisions. The viewer marks assumptions and stops a path when it cannot resolve a condition.
 - **Inspect project boundaries.** The **Projects** view separates declared references, possible calls, and calls observed during tests. Open **Registrations** to see a service's key, lifetime, and source location.
@@ -28,6 +32,6 @@ Pass `--provider csharp` when multiple providers are installed. Existing `XRAY_P
 
 ### Compatibility
 
-The snapshot format remains **v1**. Project, registration, and runtime data are optional. Older snapshots can still be rendered. To compare revisions, use the same provider and toolchain for both scans. Core rejects a comparison when the snapshots identify different providers.
+The [snapshot format](PROTOCOL.md) remains **v1**. Binding, callback, construction, dependency, and runtime metadata are optional. Older snapshots can still be rendered. Report consumers can read `delta.observed` separately from `delta.impacted`. To compare revisions, use the same provider and toolchain for both scans. Core rejects a comparison when the snapshots identify different providers.
 
 [Build from source](README.md#quick-start) · [Report interpretation](docs/analysis.md) · [C# release notes](https://github.com/Hubert-Rybak/xray-csharp/blob/master/CHANGELOG.md)

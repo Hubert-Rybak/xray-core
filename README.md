@@ -12,7 +12,7 @@
 
 </div>
 
-Run Xray in your terminal or [in CI](docs/ci.md). Start at an API route, desktop action, or command and follow each decision to its source. Compare two revisions to find the features that depend on a changed rule, even when their own code stayed the same.
+Run Xray in your terminal or [in CI](docs/ci.md). Start at an API route, service operation, desktop action, or command and follow each decision to its source. Compare two revisions to find the features that depend on a changed rule, even when their own code stayed the same.
 
 ![Storefront map linking four HTTP routes and two desktop actions to Inventory, Pricing, and OrderStore](docs/overview.png)
 
@@ -44,7 +44,7 @@ The member discount threshold drops from **150 to 100**. Does that change the qu
 {"order": {"IsMember": true, "Total": 120}}
 ```
 
-Scenarios evaluate supported expressions without running the application. The viewer flags unknown conditions and assumptions.
+Scenarios evaluate supported expressions without running the application. When a call has several possible targets, inspect the factory conditions or choose an implementation to explore. The report labels assumptions and keeps every candidate in the impact analysis.
 
 ![The order endpoint checks quantity before reserving inventory, applying the discount, and saving the order](docs/code-map.png)
 
@@ -90,8 +90,19 @@ build/xray render head.json changes.html base.json
 
 The [GitHub Actions workflow](examples/github/xray.yml) uploads the HTML report on a push. On a same-repository pull request it compares the head with the merge base and updates one comment with the artifact link. [Configure the workflow](docs/ci.md) to pin tool revisions and set permissions.
 
+### Find your way through a large map
+
+| Start with | What you can see |
+| --- | --- |
+| **Overview → Entry points** | Filter by project or group. Search for a route, operation alias, contract, or address. Multiple public names can lead to the same method. |
+| **Overview → Dependencies** | Inspect source dependencies such as SQL routines and tables. Select a definition to find its callers. |
+| **Code map** | Follow a callback into its body, compare candidate implementations, and inspect how a factory constructs each one. |
+| **Changes** | Follow possible callers in either revision. **Observed callers** adds paths found only in test data. |
+
+Available views depend on the provider and the evidence it supplies. See [Reading an Xray report](docs/analysis.md) for examples and limits.
+
 > [!IMPORTANT]
-> Reports embed file paths and source excerpts from both revisions. Give reports and snapshots the same access controls as the source.
+> Reports embed file paths and source excerpts from both revisions, including SQL when available. Give reports and snapshots the same access controls as the source.
 
 ## Language providers
 
@@ -99,7 +110,7 @@ A provider reads source and writes a [versioned JSON snapshot](PROTOCOL.md). The
 
 | Provider | What it maps |
 | --- | --- |
-| [C#](https://github.com/Hubert-Rybak/xray-csharp) (`csharp`) | Roslyn symbols, project references, dependency injection, and optional calls and branch outcomes from .NET tests |
+| [C#](https://github.com/Hubert-Rybak/xray-csharp) (`csharp`) | ASP.NET Core, WCF and CoreWCF, Roslyn symbols, callbacks, DI, factories, SQL dependencies, and optional .NET test observations |
 | [Python example](examples/providers/python) (`python`) | Top-level functions, branches, and direct calls within a module. A small reference for provider authors. |
 
 Run `build/xray providers` to list installed providers. If you have only one, Xray selects it automatically. Otherwise, pass an ID or executable path to `--provider`. To build Core alone, run `./build.sh` and keep the contents of `build/` together.
