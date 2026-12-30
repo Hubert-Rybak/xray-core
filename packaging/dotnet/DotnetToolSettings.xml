@@ -1,0 +1,5 @@
+<DotNetCliTool Version="2">
+  <Commands>
+    <Command Name="xray" EntryPoint="xray" Runner="executable" />
+  </Commands>
+</DotNetCliTool>

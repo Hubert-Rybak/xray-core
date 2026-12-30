@@ -20,6 +20,34 @@ Run Xray in your terminal or [in CI](docs/ci.md). Start at an API route, service
 
 ## Quick start
 
+Install **Xray Core and the [C# provider](https://github.com/Hubert-Rybak/xray-csharp)** together on Linux x86-64, including Ubuntu on WSL2. Sign in to [GitHub CLI](https://cli.github.com/) with `gh auth login` using an account that can read both private repositories.
+
+```bash
+gh api repos/Hubert-Rybak/xray-core/contents/install.sh -H Accept:application/vnd.github.raw | bash
+```
+
+The installer puts `xray` in `~/.local/bin` and prints a PATH command if needed. The download includes the .NET runtime and Roslyn. You can skip the compiler and SDK setup.
+
+From your C# repository, run
+
+```bash
+xray map
+```
+
+Open `xray.html` in a browser. Select a route in **Overview** and follow a call in **Code map**. No server is required. To refresh the report, run `xray map . xray.html`.
+
+### Install as a .NET tool
+
+Prefer to manage Xray with the .NET 10 SDK? Choose this command in place of the direct install.
+
+```bash
+gh api repos/Hubert-Rybak/xray-core/contents/install.sh -H Accept:application/vnd.github.raw | bash -s -- --dotnet
+```
+
+The command installs or updates `HubertRybak.Xray` as a global tool. Use the same `xray map` command. See the [installation guide](docs/install.md) for a local NuGet feed, offline installs, Core alone and removal.
+
+## Build from source
+
 Build the example on Linux x86-64 with Bash, [Blood 0.0.28](https://blood-lang.org), Clang 16+, Python 3.10+, and the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0). Only the [C# provider](https://github.com/Hubert-Rybak/xray-csharp) needs .NET. For a smaller example, [try the Python provider](examples/providers/python).
 
 ```bash
@@ -70,22 +98,22 @@ Collect runtime data only in trusted builds. The [C# runtime guide](https://gith
 
 ## Map your repository
 
-Run these commands from `xray-core` with the C# provider installed. Replace the example paths with your source directories. The current revision comes first.
+Use `xray` after installation or `build/xray` from a source build. Replace the example paths with your source directories. The current revision comes first.
 
 ```bash
 # Explore a single checkout
-build/xray map --provider csharp ./app map.html
+xray map ./app map.html
 
 # Compare a pull request with its merge base
-build/xray map --provider csharp ./app changes.html ./base
+xray map ./app changes.html ./base
 ```
 
 For repeated comparisons, save each revision once. Rendering saved snapshots only needs the core.
 
 ```bash
-build/xray scan --provider csharp ./app head.json
-build/xray scan --provider csharp ./base base.json
-build/xray render head.json changes.html base.json
+xray scan ./app head.json
+xray scan ./base base.json
+xray render head.json changes.html base.json
 ```
 
 The [GitHub Actions workflow](examples/github/xray.yml) uploads the HTML report on a push. On a same-repository pull request it compares the head with the merge base and updates one comment with the artifact link. [Configure the workflow](docs/ci.md) to pin tool revisions and set permissions.
@@ -113,7 +141,7 @@ A provider reads source and writes a [versioned JSON snapshot](PROTOCOL.md). The
 | [C#](https://github.com/Hubert-Rybak/xray-csharp) (`csharp`) | ASP.NET Core, WCF and CoreWCF, Roslyn symbols, callbacks, DI, factories, SQL dependencies, and optional .NET test observations |
 | [Python example](examples/providers/python) (`python`) | Top-level functions, branches, and direct calls within a module. A small reference for provider authors. |
 
-Run `build/xray providers` to list installed providers. If you have only one, Xray selects it automatically. Otherwise, pass an ID or executable path to `--provider`. To build Core alone, run `./build.sh` and keep the contents of `build/` together.
+Run `xray providers` to list installed providers. If you have only one, Xray selects it automatically. Otherwise, pass an ID or executable path to `--provider`. To build Core alone, run `./build.sh` and keep the contents of `build/` together.
 
 ## Documentation and contributing
 

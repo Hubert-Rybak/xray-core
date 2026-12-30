@@ -1,16 +1,19 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-home=$(cd -- "$(dirname -- "$0")" && pwd)
+# Both a user install and a .NET global tool put a symlink on PATH.
+cli=$(readlink -f -- "$0")
+home=$(dirname -- "$cli")
 directory=${XRAY_PROVIDER_DIR:-"$home/providers"}
 usage(){
   cat <<'HELP'
 Xray • static code maps
   xray providers
   xray scan [--provider ID|PATH] SOURCE_DIR SNAPSHOT.json
-  xray map [--provider ID|PATH] SOURCE_DIR REPORT.html [BASE_DIR]
+  xray map [--provider ID|PATH] [SOURCE_DIR [REPORT.html [BASE_DIR]]]
   xray render SNAPSHOT.json REPORT.html [BASE.json]
 
+With no paths, xray map scans the current directory and writes xray.html.
 Set XRAY_NAME for the repository label. Set XRAY_PROVIDER to choose a
 provider by ID or executable path. The default is the sole executable
 named xray-provider-ID in XRAY_PROVIDER_DIR (default: providers/ beside
@@ -66,11 +69,16 @@ case "$command_name" in
       [[ -n ${2:-} ]] || fail '--provider needs an ID or executable path.'
       choice=$2; shift 2
     fi
+    if [[ $command_name == map && $# -lt 2 ]]; then
+      [[ ! -e xray.html && ! -L xray.html ]] || fail "xray.html exists. Pass an output path to replace it: xray map ${1:-.} xray.html"
+      set -- "${1:-.}" xray.html
+    fi
     [[ $# == 2 || ($command_name == map && $# == 3) ]] || { usage >&2; exit 2; }
     resolve_provider ;;
   render) [[ $# == 2 || $# == 3 ]] || { usage >&2; exit 2; } ;;
   *) usage >&2; exit 2 ;;
 esac
+[[ ! -d $2 ]] || fail "Expected an output file, got a directory: $2"
 
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT

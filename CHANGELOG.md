@@ -6,6 +6,7 @@ Xray Core now compares two source trees or saved snapshots in a single interacti
 
 ### Highlights
 
+- **Install from the command line.** The [quick start](README.md#quick-start) installs Core and the C# provider together on Linux x86-64. Choose a direct download or a .NET global tool. Run `xray map` from a checkout to create `xray.html`.
 - **Find an operation by its public name.** Filter entry points by group or project. Select a binding to inspect its implementation and host registration, including inherited operations that share a method.
 - **Trace a choice through layers.** Scenarios can follow a supported factory predicate or let you select an implementation and construction site. The trace marks assumptions and preserves the other candidates for review.
 - **Review database changes.** Providers can group file-backed dependencies such as SQL routines, tables, and migrations. Changes follow these links back to application code.
@@ -36,4 +37,4 @@ Build Xray Core with [Blood 0.0.28](https://github.com/anomalyco/blood/releases/
 
 The [snapshot format](PROTOCOL.md) remains **v1**. Binding, callback, construction, dependency, and runtime metadata are optional. Older snapshots can still be rendered. Report consumers can read `delta.observed` separately from `delta.impacted`. To compare revisions, use the same provider and toolchain for both scans. Core rejects a comparison when the snapshots identify different providers.
 
-[Build from source](README.md#quick-start) · [Report interpretation](docs/analysis.md) · [C# release notes](https://github.com/Hubert-Rybak/xray-csharp/blob/master/CHANGELOG.md)
+[Build from source](README.md#build-from-source) · [Report interpretation](docs/analysis.md) · [C# release notes](https://github.com/Hubert-Rybak/xray-csharp/blob/master/CHANGELOG.md)

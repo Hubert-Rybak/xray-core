@@ -4,7 +4,7 @@ The core accepts snapshots from language providers. For changes to C# symbol bin
 
 ## Local checks
 
-Start with the [core prerequisites](README.md#quick-start). Use a Python environment with Playwright and jsonschema for the browser and compatibility tests.
+Start with the [core prerequisites](README.md#build-from-source). Use a Python environment with Playwright and jsonschema for the browser and compatibility tests.
 
 ```bash
 ./build.sh
@@ -15,9 +15,11 @@ python3 tests/test_providers.py
 python3 tests/test_viewer.py
 python3 tests/test_evidence.py
 python3 tests/test_extensions.py
+./scripts/package.sh
+python3 tests/test_install.py
 ```
 
-Set `CHROMIUM` to an installed executable to skip the browser download. These tests run without .NET. For cross-repository changes, check out the C# provider beside the core and install the .NET 10 SDK.
+Set `CHROMIUM` to an installed executable to skip the browser download. These tests run without .NET. With the .NET 10 SDK, `python3 tests/test_install.py --dotnet` also exercises global tool installation and removal in a temporary home. For cross-repository changes, check out the C# provider beside the core and install the .NET 10 SDK.
 
 ```bash
 ./build.sh --with-provider ../xray-csharp
