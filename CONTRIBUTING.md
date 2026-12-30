@@ -38,6 +38,17 @@ The optional benchmark creates 50 methods per file, exercises an entire chain of
 | [examples/providers/python/](examples/providers/python/) | Standalone provider example |
 | [tests/](tests/) | CLI, browser, integration and throughput checks |
 
+## Logo
+
+The viewer embeds the [Xray mark](docs/xray.svg) for the mobile header and favicon, and the [full logo](docs/xray-on-dark.svg) for the desktop header. Both work offline. Use the [dark text version](docs/xray-on-light.svg) on light backgrounds. Keep the symbol consistent across all three SVGs.
+
+Both READMEs use a [transparent PNG](docs/xray.png) from their own repository. When changing the mark, export it once and copy the same file to the sibling provider.
+
+```bash
+inkscape docs/xray.svg --export-width=512 --export-filename=docs/xray.png
+cp docs/xray.png ../xray-csharp/docs/xray.png
+```
+
 ## Sending changes
 
 Include a focused test with a small, sanitized fixture. Describe what changes for someone reviewing a repository and show screenshots for visible changes. Keep the viewer offline and treat all snapshot strings as untrusted text. Keep provider implementations out of the core. Document backwards compatibility when changing the snapshot format.

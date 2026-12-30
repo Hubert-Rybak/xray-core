@@ -37,6 +37,13 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
     p.set_default_timeout(3000)
     # No server or file:// permission is required for this self-contained HTML.
     p.set_content(out.read_text())
+    # Both header sizes and the tab icon must work away from the build directory.
+    mark = p.locator('.brand img')
+    icon = p.locator('link[rel="icon"]').get_attribute('href')
+    assert icon.startswith('data:image/svg+xml;base64,')
+    mark.evaluate('img => img.decode()')
+    wordmark = mark.evaluate('img => img.currentSrc')
+    assert wordmark.startswith('data:image/svg+xml;base64,') and wordmark != icon
     def action(name):
         p.locator(f'[data-action="{name}"]').first.click()
     assert not p.evaluate('window.injected')
@@ -82,6 +89,8 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
     assert not errors, errors
     p.goto('about:blank')
     p.set_content(out.read_text())
+    mark.evaluate('img => img.decode()')
+    assert mark.evaluate('img => img.currentSrc') == icon
     action('overview')
     assert p.locator('#right').is_hidden()
     p.click('#menu')

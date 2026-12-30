@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <title>Xray</title>
+  <g fill="#3B60F6">
+    <path d="M3 9h10c6 0 9 3 12 7l5.5 7.333-5 6.667-6.75-9C16.5 18 15.5 17 13 17H3Z"/>
+    <path transform="rotate(180 32 32)" d="M3 9h10c6 0 9 3 12 7l5.5 7.333-5 6.667-6.75-9C16.5 18 15.5 17 13 17H3Z"/>
+  </g>
+  <g fill="none" stroke="#009DD6" stroke-width="4.5">
+    <path stroke-width="8" d="M14 51c3.5 0 5.25-2 7.5-5l21-28c2.25-3 4-5 7.5-5"/>
+    <circle cx="10" cy="51" r="5.75"/>
+    <circle cx="54" cy="13" r="5.75"/>
+  </g>
+</svg>

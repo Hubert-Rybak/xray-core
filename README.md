@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="docs/xray.png" alt="Xray logo" width="80" height="80">
+
 # Xray Core
 
 **Interactive code maps and pull request diffs in one offline HTML file.**

@@ -5,11 +5,15 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
 <title>Xray • Code map</title>
+<link rel="icon" href="<!--XRAY_ICON-->" type="image/svg+xml" sizes="any">
 <style>/*XRAY_CSS*/</style>
 </head>
 <body>
 <header>
-  <div class="brand"><svg width="30" height="30" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"><rect width="32" height="32" fill="#3868ef" stroke="none" rx="9"/><path d="M5 16h6l3-9 4 18 3-9h6"/></svg>Xray</div>
+  <picture class="brand">
+    <source media="(max-width: 760px)" srcset="<!--XRAY_ICON-->">
+    <img src="<!--XRAY_WORDMARK-->" width="95" height="30" alt="Xray">
+  </picture>
   <div class="repo" id="repo"></div>
   <nav id="nav"></nav>
   <button class="primary" id="scenario"></button>

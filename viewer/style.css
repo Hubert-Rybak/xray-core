@@ -97,12 +97,6 @@ header {
   position: relative;
   z-index: 5;
 }
-.brand {
-  font-size: 22px;
-  font-weight: 720;
-  letter-spacing: -0.7px;
-  gap: 9px;
-}
 .repo {
   border-left: 1px solid #354159;
   padding-left: 22px;
@@ -772,13 +766,12 @@ dialog ul {
     height: 56px;
   }
   .repo,
-  .brand span,
   header button .label {
     display: none;
   }
-  .brand {
-    font-size: 0;
-    gap: 0;
+  .brand img {
+    width: 32px;
+    height: 32px;
   }
   nav {
     position: static;
@@ -1090,8 +1083,9 @@ dialog ul {
     padding: 0 5px;
     gap: 2px;
   }
-  .brand svg {
+  .brand img {
     width: 25px;
+    height: 25px;
   }
   #scenario {
     padding: 6px;
