@@ -10,7 +10,7 @@ jobs:
       - name: Install Blood
         run: |
           curl -fsSL https://blood-lang.org/install.sh -o "$RUNNER_TEMP/install-blood.sh"
-          sh "$RUNNER_TEMP/install-blood.sh" --version 0.0.26
+          sh "$RUNNER_TEMP/install-blood.sh" --version 0.0.28
           echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
       - run: blood check && blood lint && blood test
       - run: ./build.sh

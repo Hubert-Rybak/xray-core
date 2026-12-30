@@ -32,6 +32,8 @@ Pass `--provider csharp` when multiple providers are installed. Existing `XRAY_P
 
 ### Compatibility
 
+Build Xray Core with [Blood 0.0.28](https://github.com/anomalyco/blood/releases/tag/v0.0.28). The [package manifest](package.blood), CI and example PR workflow pin the same compiler version.
+
 The [snapshot format](PROTOCOL.md) remains **v1**. Binding, callback, construction, dependency, and runtime metadata are optional. Older snapshots can still be rendered. Report consumers can read `delta.observed` separately from `delta.impacted`. To compare revisions, use the same provider and toolchain for both scans. Core rejects a comparison when the snapshots identify different providers.
 
 [Build from source](README.md#quick-start) · [Report interpretation](docs/analysis.md) · [C# release notes](https://github.com/Hubert-Rybak/xray-csharp/blob/master/CHANGELOG.md)

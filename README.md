@@ -6,7 +6,7 @@
 
 **Interactive code maps and pull request diffs in one offline HTML file.**
 
-[![View core and viewer test runs][tests-badge]][tests] [![Blood 0.0.26][blood-badge]][blood] [![Snapshot v1][snapshot-badge]][snapshot]
+[![View core and viewer test runs][tests-badge]][tests] [![Blood 0.0.28][blood-badge]][blood] [![Snapshot v1][snapshot-badge]][snapshot]
 
 [Quick start](#quick-start) · [Providers](#language-providers) · [Release notes](CHANGELOG.md)
 
@@ -20,7 +20,7 @@ Run Xray in your terminal or [in CI](docs/ci.md). Start at an API route, service
 
 ## Quick start
 
-Build the example on Linux x86-64 with Bash, [Blood 0.0.26](https://blood-lang.org), Clang 16+, Python 3.10+, and the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0). Only the [C# provider](https://github.com/Hubert-Rybak/xray-csharp) needs .NET. For a smaller example, [try the Python provider](examples/providers/python).
+Build the example on Linux x86-64 with Bash, [Blood 0.0.28](https://blood-lang.org), Clang 16+, Python 3.10+, and the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0). Only the [C# provider](https://github.com/Hubert-Rybak/xray-csharp) needs .NET. For a smaller example, [try the Python provider](examples/providers/python).
 
 ```bash
 git clone https://github.com/Hubert-Rybak/xray-core.git
@@ -123,7 +123,7 @@ Run `build/xray providers` to list installed providers. If you have only one, Xr
 
 [tests-badge]: https://img.shields.io/badge/CI-test%20runs-1f6feb.svg?logo=githubactions&logoColor=white
 [tests]: https://github.com/Hubert-Rybak/xray-core/actions/workflows/test.yml
-[blood-badge]: https://img.shields.io/badge/Blood-0.0.26-b62642
+[blood-badge]: https://img.shields.io/badge/Blood-0.0.28-b62642
 [blood]: https://blood-lang.org
 [snapshot-badge]: https://img.shields.io/badge/snapshot-v1-285add
 [snapshot]: PROTOCOL.md
