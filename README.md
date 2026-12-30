@@ -1,49 +1,57 @@
+<div align="center">
+
 # Xray Core
 
-[![View core and viewer test runs](https://img.shields.io/badge/CI-test%20runs-1f6feb.svg?logo=githubactions&logoColor=white)](https://github.com/Hubert-Rybak/xray-core/actions/workflows/test.yml)
-[![Blood 0.0.26](https://img.shields.io/badge/Blood-0.0.26-b62642)](https://blood-lang.org)
-[![Snapshot v1](https://img.shields.io/badge/snapshot-v1-285add)](PROTOCOL.md)
+**Interactive code maps and pull request diffs in one offline HTML file.**
 
-**Explore what a repository does and see how a pull request changes its behavior.** Xray turns source code and optional test observations into one interactive HTML file. Start at an API route, desktop action or command. Follow decisions and calls down to the source line, or compare the same input across two revisions.
+[![View core and viewer test runs][tests-badge]][tests] [![Blood 0.0.26][blood-badge]][blood] [![Snapshot v1][snapshot-badge]][snapshot]
 
-[Quick start](#quick-start) · [C# provider](https://github.com/Hubert-Rybak/xray-csharp) · [Write a provider](PROTOCOL.md) · [GitHub Actions](docs/ci.md) · [Contributing](CONTRIBUTING.md)
+[Quick start](#quick-start) · [Providers](#language-providers) · [Release notes](CHANGELOG.md)
 
-![Xray showing a POST request, its quantity check, an early return and the calls that reserve stock, apply a discount and save the order](docs/code-map.png)
+</div>
 
-## What can I review?
+Run Xray in your terminal or [in CI](docs/ci.md). Start at an API route, desktop action, or command and follow each decision to its source. Compare two revisions to find the features that depend on a changed rule, even when their own code stayed the same.
 
-| Question | Where to look |
-| --- | --- |
-| Which features share this business rule? | **Overview** connects entry points with the components they call. |
-| How does a service reach another project? | **Projects** separates declared references from calls. **Registrations** shows the available implementations. |
-| Which code actually ran? | **Runtime** shows calls and outcomes from instrumented tests, including callbacks missed by static analysis. |
-| Why was an order rejected? | **Code map** shows conditions, exits and calls. Select a step to inspect its source. |
-| Which callers could a change affect? | **Changes** separates direct edits from unchanged callers and shows the paths between them. |
-| Would the same input take a different path? | **Run scenario** compares supported decisions and exits against the base revision. |
+![Storefront map linking four HTTP routes and two desktop actions to Inventory, Pricing, and OrderStore](docs/overview.png)
 
-The report works offline. It contains source excerpts from each revision. Share it only with people who can read that code.
+*One discount rule, three callers. The [Storefront example](examples/Storefront) uses `Pricing.ApplyDiscount` when a customer requests a quote, places an order, or checks out on the desktop.*
 
 ## Quick start
 
-The core build needs Bash, [Blood 0.0.26](https://blood-lang.org), Clang 16+ and Python 3.10+. Linux x86-64 is the tested platform. Language dependencies live with each provider.
-
-### Map a C# project
-
-Install the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) for the C# provider. Clone the two repositories side by side.
+Build the example on Linux x86-64 with Bash, [Blood 0.0.26](https://blood-lang.org), Clang 16+, Python 3.10+, and the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0). Only the [C# provider](https://github.com/Hubert-Rybak/xray-csharp) needs .NET. For a smaller example, [try the Python provider](examples/providers/python).
 
 ```bash
 git clone https://github.com/Hubert-Rybak/xray-core.git
 git clone https://github.com/Hubert-Rybak/xray-csharp.git
 cd xray-core
 ./build.sh --with-provider ../xray-csharp
-build/xray map --provider csharp examples/Storefront storefront.html
+./examples/demo.sh
 ```
 
-Open `storefront.html` in a browser. Replace `examples/Storefront` with your own source directory to map it.
+Open `reports/storefront.html` in a browser. In **Overview**, select **Pricing** to highlight its three callers. The demo compares the checked-in source with a temporary base revision. Anyone with the report can explore it offline without a server or an Xray installation.
 
-### Follow real calls across projects
+### Review a pricing change
 
-With the checkouts above, run the trusted [C# example](https://github.com/Hubert-Rybak/xray-csharp/blob/master/examples/trace-checkout.sh) from the core directory. It exercises three orders through dependency injection and builds a synthetic base for comparison.
+The member discount threshold drops from **150 to 100**. Does that change the quote for a member spending 120?
+
+1. In **Changes**, select `POST /api/orders/quote` under **Impacted**. The path leads from the unchanged handler to `Pricing.ApplyDiscount`.
+2. Select **Run scenario**, paste the input below, and choose **Trace path**.
+3. Look for **First outcome difference**. The discount condition evaluates to **No** in the base revision and **Yes** in the current revision. Try 150 to see both revisions agree.
+
+```json
+{"order": {"IsMember": true, "Total": 120}}
+```
+
+Scenarios evaluate supported expressions without running the application. The viewer flags unknown conditions and assumptions.
+
+![The order endpoint checks quantity before reserving inventory, applying the discount, and saving the order](docs/code-map.png)
+
+*In **Code map**, select a decision and choose **Source** to see the condition. Use the arrow on a call to open the next method.*
+
+<details>
+<summary><strong>Follow a request across four C# projects with runtime data</strong></summary>
+
+The [Checkout sample](https://github.com/Hubert-Rybak/xray-csharp/blob/master/examples/Checkout/Host/Program.cs) runs three orders through a real service container. From the Core checkout, build the standalone provider and run the trusted sample.
 
 ```bash
 ../xray-csharp/build.sh
@@ -52,64 +60,57 @@ build/xray render ../xray-csharp/reports/checkout.json checkout.html \
   ../xray-csharp/reports/checkout-base.json
 ```
 
-Open `checkout.html` and select **Runtime**. Switch from `approved` to `declined` to see why the order never reached storage. In **Overview → Projects**, inspect the connection from **Application** to **Infrastructure**. The application references the contracts project, while the service container supplies implementations from infrastructure.
+Open `checkout.html` and choose **Runtime**. Compare `approved` and `declined` to see which order reached storage. In **Overview → Projects**, select **Application**, then **Infrastructure**. You can see calls between the two projects even though Application references only Contracts.
 
-![Xray showing a host, application, contracts and infrastructure with four source links and eight observed calls across one project boundary](docs/checkout-projects.png)
+Collect runtime data only in trusted builds. The [C# runtime guide](https://github.com/Hubert-Rybak/xray-csharp/blob/master/docs/runtime.md) explains how to instrument your own tests.
 
-Runtime collection is opt-in. Use it with trusted builds and tests. The default PR example reads application source without executing it. See the [C# runtime guide](https://github.com/Hubert-Rybak/xray-csharp/blob/master/docs/runtime.md) for your own tests.
+</details>
 
-### Try a different provider
+## Map your repository
 
-From the core checkout, run the bundled [Python example](examples/providers/python). This path needs no C# checkout or .NET installation.
-
-```bash
-./build.sh --with-provider examples/providers/python
-build/xray providers
-build/xray map --provider python examples/providers/python/sample shipping.html
-```
-
-Open `shipping.html`, choose **Run scenario** and try totals of 49 and 50. The sample shipping charge falls from 5 to 0 at the threshold.
-
-## Review a change
-
-With the C# provider installed, run `./examples/demo.sh` and open `reports/storefront.html`. The demo constructs a base revision in a temporary directory.
-
-1. In **Overview**, select **Pricing**. Placing an order, requesting a quote and desktop checkout share the discount rule.
-2. In **Changes**, select **POST /api/orders/quote**. Follow the call path to **Pricing.ApplyDiscount**. The quote handler itself did not change.
-3. Select the quote endpoint and choose **Run scenario**. Enter the JSON below and select **Trace path**. The member qualifies for the new threshold of 100 but misses the previous threshold of 150.
-
-```json
-{"order":{"IsMember":true,"Total":120}}
-```
-
-![Storefront overview connecting four HTTP routes and two desktop actions to shared components](docs/overview.png)
-
-Scenarios are static estimates. The viewer marks unknown conditions and assumptions. Use application tests to confirm runtime behavior. See [how analysis works](docs/analysis.md) for coverage and limits.
-
-## CLI
+Run these commands from `xray-core` with the C# provider installed. Replace the example paths with your source directories. The current revision comes first.
 
 ```bash
-build/xray providers
-build/xray scan --provider csharp ./src head.json
-build/xray map --provider csharp ./head changes.html ./base
+# Explore a single checkout
+build/xray map --provider csharp ./app map.html
+
+# Compare a pull request with its merge base
+build/xray map --provider csharp ./app changes.html ./base
+```
+
+For repeated comparisons, save each revision once. Rendering saved snapshots only needs the core.
+
+```bash
+build/xray scan --provider csharp ./app head.json
+build/xray scan --provider csharp ./base base.json
 build/xray render head.json changes.html base.json
 ```
 
-The current revision comes first. The base is optional. Use `scan` to cache a snapshot and `render` to reuse it without installing a provider. Run `./build.sh` alone to build only the core and viewer. Keep the contents of `build/` together when moving the CLI.
+The [GitHub Actions workflow](examples/github/xray.yml) uploads the HTML report on a push. On a same-repository pull request it compares the head with the merge base and updates one comment with the artifact link. [Configure the workflow](docs/ci.md) to pin tool revisions and set permissions.
 
-## Providers
+> [!IMPORTANT]
+> Reports embed file paths and source excerpts from both revisions. Give reports and snapshots the same access controls as the source.
 
-A provider is an executable that reads source and writes a [versioned JSON snapshot](PROTOCOL.md). The native Blood core validates graph identities, computes caller impact and packages the offline viewer. Adding a language requires no changes to the graph engine or viewer.
+## Language providers
 
-| Provider | ID | Scope |
-| --- | --- | --- |
-| [Xray for C#](https://github.com/Hubert-Rybak/xray-csharp) | `csharp` | Project-aware Roslyn analysis, DI and virtual dispatch, optional .NET test observations |
-| [Python example](examples/providers/python) | `python` | Small reference implementation for top-level functions in one module at a time |
+A provider reads source and writes a [versioned JSON snapshot](PROTOCOL.md). The native Blood core validates the graph, finds affected callers in each revision, and packages the viewer. Providers can run as standalone executables in any language.
 
-Use `--provider ID` to select an installed provider or `--provider /path/to/executable` to try a new one. With one installed provider the CLI selects it automatically. [Build your own provider](PROTOCOL.md) using the example and [JSON Schema](schema/snapshot-v1.schema.json).
+| Provider | What it maps |
+| --- | --- |
+| [C#](https://github.com/Hubert-Rybak/xray-csharp) (`csharp`) | Roslyn symbols, project references, dependency injection, and optional calls and branch outcomes from .NET tests |
+| [Python example](examples/providers/python) (`python`) | Top-level functions, branches, and direct calls within a module. A small reference for provider authors. |
 
-## CI and contributing
+Run `build/xray providers` to list installed providers. If you have only one, Xray selects it automatically. Otherwise, pass an ID or executable path to `--provider`. To build Core alone, run `./build.sh` and keep the contents of `build/` together.
 
-[Set up GitHub Actions](docs/ci.md) to attach a report to builds and keep a PR comment updated with the download link. The [example workflow](examples/github/xray.yml) uses the C# provider.
+## Documentation and contributing
 
-The [contributor guide](CONTRIBUTING.md) covers the project layout, local checks and provider tests. Please use a small, sanitized example when [reporting a problem](https://github.com/Hubert-Rybak/xray-core/issues).
+- [Read a report](docs/analysis.md) to interpret impact paths, project boundaries, and runtime counts.
+- [Write a provider](PROTOCOL.md) and validate its output against the [snapshot schema](schema/snapshot-v1.schema.json).
+- [Contribute to Xray](CONTRIBUTING.md) or [report an issue](https://github.com/Hubert-Rybak/xray-core/issues) with a minimal, sanitized example.
+
+[tests-badge]: https://img.shields.io/badge/CI-test%20runs-1f6feb.svg?logo=githubactions&logoColor=white
+[tests]: https://github.com/Hubert-Rybak/xray-core/actions/workflows/test.yml
+[blood-badge]: https://img.shields.io/badge/Blood-0.0.26-b62642
+[blood]: https://blood-lang.org
+[snapshot-badge]: https://img.shields.io/badge/snapshot-v1-285add
+[snapshot]: PROTOCOL.md
