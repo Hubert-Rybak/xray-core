@@ -1,0 +1,113 @@
+name: Publish Xray to NuGet
+run-name: "NuGet ${{ inputs.version }} • ${{ inputs.nuget_user && 'publish' || 'verify' }}"
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Stable package version (for example 0.1.0)
+        type: string
+        required: true
+      sha256:
+        description: SHA-256 of the reviewed .nupkg
+        type: string
+        required: true
+      source_run:
+        description: Previous verification run ID (leave empty to stage a new package)
+        type: string
+      nuget_user:
+        description: NuGet profile name (leave empty to verify without publishing)
+        type: string
+
+permissions: {}
+concurrency: nuget-${{ inputs.version }}
+env:
+  PACKAGE: HubertRybak.Xray.${{ inputs.version }}.nupkg
+  VERSION: ${{ inputs.version }}
+  SHA256: ${{ inputs.sha256 }}
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Check release inputs and provenance
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ inputs.source_run }}
+          PUBLISH: ${{ inputs.nuget_user != '' }}
+        run: |
+          [[ $VERSION =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && $SHA256 =~ ^[a-f0-9]{64}$ ]]
+          if [[ -z $RUN ]]; then
+            [[ $PUBLISH == false ]] || { echo "Verify first, then provide that run ID."; exit 1; }
+          else
+            [[ $RUN =~ ^[0-9]+$ ]]
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN" | jq -e '
+              .path == ".github/workflows/publish.yml" and .head_branch == "master"
+              and .event == "workflow_dispatch" and .conclusion == "success"'
+          fi
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        if: inputs.source_run == ''
+        with:
+          ref: refs/heads/nuget-staging/${{ inputs.version }}
+          path: candidate
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        if: inputs.source_run != ''
+        with:
+          name: verified-nuget
+          path: candidate
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.source_run }}
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
+        with:
+          dotnet-version: 10.0.x
+      - name: Install and map a C# application without publishing credentials
+        run: |
+          [[ -f candidate/$PACKAGE && ! -L candidate/$PACKAGE ]]
+          mkdir feed
+          cp "candidate/$PACKAGE" feed/
+          echo "$SHA256  feed/$PACKAGE" | sha256sum --check
+          dotnet tool install HubertRybak.Xray --version "$VERSION" --tool-path "$RUNNER_TEMP/tools" --source "$PWD/feed"
+          "$RUNNER_TEMP/tools/xray" providers | grep -Fx csharp
+          mkdir demo
+          echo 'class Program { static void Main() { Checkout(); } static void Checkout() {} }' > demo/Program.cs
+          cd demo
+          "$RUNNER_TEMP/tools/xray" map
+          grep -q 'Checkout' xray.html
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: verified-nuget
+          path: feed/${{ env.PACKAGE }}
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 30
+
+  publish:
+    needs: verify
+    if: inputs.source_run != '' && inputs.nuget_user != '' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-24.04
+    environment: nuget
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: verified-nuget
+      - name: Verify the exact bytes before requesting a key
+        run: echo "$SHA256  $PACKAGE" | sha256sum --check
+      - uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
+        id: login
+        with:
+          user: ${{ inputs.nuget_user }}
+      - name: Push to NuGet.org
+        env:
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+        run: dotnet nuget push "$PACKAGE" --source https://api.nuget.org/v3/index.json

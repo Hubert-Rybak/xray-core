@@ -42,6 +42,8 @@ The default output is protected from accidental replacement. Keep reports privat
 
 ## Use a NuGet package
 
+For a stable release available on NuGet.org, the install command is `dotnet tool install --global HubertRybak.Xray`. Check the [NuGet package index](https://www.nuget.org/packages?q=HubertRybak.Xray) for published versions. If the release is pending, use the direct installer or a local package.
+
 The .NET option assembles the two private builds locally into one tool package. It uses `dotnet tool update --global`, which also handles the first install. To keep the package for repeat installations, use `--pack` on a machine with access to both repositories.
 
 ```bash

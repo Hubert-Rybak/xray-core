@@ -41,6 +41,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh run download "$GITHUB_RUN_ID" -R "github.com/$GITHUB_REPOSITORY" -n xray-core-linux-x64 -D "$RUNNER_TEMP/archive"
+          # The REST artifact list can lag behind a successful upload.
+          for delay in 1 2 4 8 16; do
+            if gh run download "$GITHUB_RUN_ID" -R "github.com/$GITHUB_REPOSITORY" -n xray-core-linux-x64 -D "$RUNNER_TEMP/archive"; then
+              break
+            fi
+            sleep "$delay"
+          done
           ./install.sh --core-only --offline "$RUNNER_TEMP/archive" --prefix "$RUNNER_TEMP/xray"
           "$RUNNER_TEMP/xray/bin/xray" map --provider "$PWD/examples/providers/python/xray-provider-python" examples/providers/python/sample "$RUNNER_TEMP/shipping.html"

@@ -4,9 +4,9 @@
     <id>HubertRybak.Xray</id>
     <version>0.1.0</version>
     <authors>Hubert Rybak</authors>
-    <description>Map a C# repository and compare revisions in an offline HTML report. Includes Xray Core and the C# provider for Linux x64.</description>
-    <projectUrl>https://github.com/Hubert-Rybak/xray-core</projectUrl>
-    <repository type="git" url="https://github.com/Hubert-Rybak/xray-core.git" />
+    <title>Xray for C#</title>
+    <description>Trace C# entry points, calls and decisions in an interactive offline HTML report. Compare two checkouts to see which features a change can affect. Includes Xray Core and the C# provider for Linux x64.</description>
+    <tags>dotnet-tool csharp roslyn code-map dependency-injection impact-analysis</tags>
     <readme>README.md</readme>
     <icon>xray.png</icon>
     <packageTypes>
@@ -20,6 +20,7 @@
     <file src="xray" target="tools/net10.0/any/xray" />
     <file src="xray-core" target="tools/net10.0/any/xray-core" />
     <file src="viewer.html" target="tools/net10.0/any/" />
+    <file src="notices/**/*" target="tools/net10.0/any/notices/" />
     <file src="providers/**/*" target="tools/net10.0/any/providers/" />
   </files>
 </package>

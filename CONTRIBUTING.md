@@ -30,6 +30,10 @@ python3 tests/benchmark.py 100 3
 
 The optional benchmark creates 50 methods per file, exercises an entire chain of callers and checks edge and impact counts. It reports median wall times including startup and I/O. It excludes tool builds.
 
+## NuGet releases
+
+The [release guide](docs/nuget.md) covers preparing the Linux package, testing it in a separate GitHub Actions run and publishing with a short-lived NuGet credential.
+
 ## Project layout
 
 | Path | Responsibility |

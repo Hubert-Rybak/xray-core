@@ -7,6 +7,8 @@ import subprocess
 import sys
 import tarfile
 from tempfile import TemporaryDirectory
+import xml.etree.ElementTree as ET
+from zipfile import ZipFile
 
 root = Path(__file__).resolve().parents[1]
 installer = (root / 'install.sh').read_text()
@@ -40,8 +42,10 @@ printf '{"version":1,"name":"%s","files":0,"warnings":[],"nodes":[]}' "$3" > "$2
         shutil.copy(file, work)
 
     cli = work / '.local/bin/xray'
+    assert '--pack' in install('--stable', ok=False)
     install('--core-only')
     assert not run(cli, 'providers')
+    assert (cli.resolve().parent / 'notices/blood/LICENSE').is_file()
     install()
     assert run(cli, 'providers').strip() == 'csharp'
     run(cli, 'map')
@@ -71,6 +75,15 @@ printf '{"version":1,"name":"%s","files":0,"warnings":[],"nodes":[]}' "$3" > "$2
         assert (work / 'managed.html').read_bytes() == original
         run('dotnet', 'tool', 'uninstall', '--global', 'HubertRybak.Xray')
         assert not tool.exists()
+
+        install('--stable', '--pack', work / 'feed')
+        version = ET.parse(root / 'packaging/dotnet/HubertRybak.Xray.nuspec').findtext('metadata/version')
+        assert f'version: "{version}"' in (root / 'package.blood').read_text()
+        with ZipFile(work / f'feed/HubertRybak.Xray.{version}.nupkg') as package:
+            manifest = ET.fromstring(package.read('HubertRybak.Xray.nuspec'))
+            assert manifest.findtext('{*}metadata/{*}version') == version
+            assert 'tools/net10.0/any/notices/blood/LICENSE' in package.namelist()
+            assert 'dotnet tool install --global HubertRybak.Xray' in package.read('README.md').decode()
 
     before = cli.resolve()
     archive.write_bytes(b'broken download')

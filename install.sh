@@ -6,11 +6,12 @@ fail() { printf 'xray install: %s\n' "$*" >&2; exit 1; }
 
 usage() {
   cat <<'HELP'
-Usage: bash install.sh [--dotnet | --prefix DIR | --pack DIR] [--offline DIR] [--core-only]
+Usage: bash install.sh [--dotnet | --prefix DIR | --pack DIR [--stable]] [--offline DIR] [--core-only]
 
 By default, install Core and the C# provider under ~/.local on Linux x86-64.
   --dotnet       Install or update the global .NET 10 tool HubertRybak.Xray
   --pack DIR     Write the same .nupkg to DIR without installing it
+  --stable       With --pack, use the release version in the package manifest
   --prefix DIR   Install to DIR/bin and DIR/lib instead of ~/.local
   --core-only    Skip the provider for a standalone Core install
   --offline DIR  Read trusted .tar.gz files and .sha256 sidecars from DIR
@@ -54,6 +55,7 @@ link_cli() {
   fi
   new=$(mktemp -d "$lib/install.XXXXXXXX")
   mv -- "$stage"/{xray,xray-core,viewer.html,providers} "$new/"
+  if [[ -d $stage/notices ]]; then mv -- "$stage/notices" "$new/"; fi
   printf '%s\n' "$version" > "$new/.xray-install"
   ln -s "../lib/xray/${new##*/}/xray" "$new/link"
   mv -Tf -- "$new/link" "$bin/xray"
@@ -66,7 +68,7 @@ link_cli() {
 }
 
 main() {
-  local mode='' prefix='' offline='' output='' core_only=false
+  local mode='' prefix='' offline='' output='' core_only=false stable=false
   while (($#)); do
     case "$1" in
       --dotnet|--pack|--prefix)
@@ -76,6 +78,7 @@ main() {
         if [[ $mode == --prefix ]]; then prefix=${2:?--prefix needs a directory}; shift; fi ;;
       --offline) offline=${2:?--offline needs a directory}; shift ;;
       --core-only) core_only=true ;;
+      --stable) stable=true ;;
       -h|--help) usage; return ;;
       *) fail "Unknown option: $1. Run with --help for usage." ;;
     esac
@@ -84,6 +87,7 @@ main() {
   if [[ $(uname -sm) != 'Linux x86_64' ]] || ! getconf GNU_LIBC_VERSION >/dev/null 2>&1; then
     fail 'Prebuilt packages require Linux x86-64 with glibc (including Ubuntu on WSL2).'
   fi
+  [[ $stable == false || $mode == --pack ]] || fail '--stable requires --pack DIR.'
   if [[ $mode == --dotnet || $mode == --pack ]]; then
     [[ $core_only == false ]] || fail 'The .NET tool includes C#. Use --core-only with a direct install.'
     command -v dotnet >/dev/null || fail 'Install the .NET 10 SDK or use the direct install.'
@@ -117,7 +121,9 @@ main() {
     mkdir -p -- "$feed"
     feed=$(cd -- "$feed" && pwd)
     # Pack only the verified files. Do not evaluate a project in the caller's checkout.
-    (cd "$stage" && dotnet pack HubertRybak.Xray.nuspec --version "$version" -o "$feed")
+    local -a version_args=()
+    if [[ $stable == false ]]; then version_args=(--version "$version"); fi
+    (cd "$stage" && dotnet pack HubertRybak.Xray.nuspec "${version_args[@]}" -o "$feed")
     if [[ $mode == --pack ]]; then return; fi
     (cd "$work" && dotnet tool update --global HubertRybak.Xray --version "$version" --source "$feed")
   else
