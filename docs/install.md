@@ -1,15 +1,36 @@
 # Install Xray
 
-The [quick start](../README.md#quick-start) gives you one `xray` command for the native Blood core, offline viewer and C# provider. Both install methods use the same binaries.
+The [NuGet package](https://www.nuget.org/packages/HubertRybak.Xray) includes the native Blood core, offline viewer and C# provider. Anyone can install the stable release without signing in to GitHub.
 
 | Choose | Requirements | Command location |
 | --- | --- | --- |
-| Direct install | Linux x86-64, Bash, glibc, standard .NET [native dependencies](https://learn.microsoft.com/dotnet/core/install/linux-ubuntu#dependencies) | `~/.local/bin/xray` |
-| .NET global tool | Same platform and the .NET 10 SDK | `~/.dotnet/tools/xray` |
+| .NET global tool | Linux x86-64, Bash, glibc and the .NET 10 SDK | `~/.dotnet/tools/xray` |
+| Direct install from GitHub Actions | Same platform, standard .NET [native dependencies](https://learn.microsoft.com/dotnet/core/install/linux-ubuntu#dependencies) and repository access | `~/.local/bin/xray` |
 
 Ubuntu 24.04 on x64, including WSL2, is the CI target. The prebuilt binaries do not support native Windows, macOS, ARM or Alpine Linux. The direct install includes the .NET runtime. Recording runtime observations still requires the tools to build and run your own application.
 
+## Install from NuGet.org
+
+```bash
+dotnet tool install -g HubertRybak.Xray
+```
+
+If `xray` isn't on PATH, run `export PATH="$HOME/.dotnet/tools:$PATH"`. Run `xray providers` to check that `csharp` is listed. To upgrade an existing global tool, use `dotnet tool update -g HubertRybak.Xray`.
+
+## Map a checkout
+
+```bash
+xray map                            # Scan this checkout and write ./xray.html
+xray map ./src                      # Scan ./src and write ./xray.html
+xray map ./src report.html          # Name the output explicitly to replace it
+xray map ./src changes.html ./base  # Compare two directories
+```
+
+The default output is protected from accidental replacement. Keep reports private because they contain source excerpts. For custom providers, use `--provider /path/to/executable` or set `XRAY_PROVIDER_DIR` to a separate directory you manage.
+
 ## Install from private GitHub repositories
+
+Use the direct installer to scan without the SDK or to try the latest changes on `master`.
 
 Sign in with [GitHub CLI](https://cli.github.com/) using `gh auth login`. Your account needs to read repository contents and Actions artifacts in `Hubert-Rybak/xray-core` and `Hubert-Rybak/xray-csharp`. To review the [installer](../install.sh) before running it, save it in an empty directory.
 
@@ -29,20 +50,9 @@ bash install.sh --core-only          # Viewer and CLI, no C# download
 
 The installer selects successful `master` builds from pushes or manual runs of each repository's `test.yml`. It checks each archive against the SHA-256 sidecar in the same artifact and renders a temporary report before installation. The checksum detects damaged files. Trust comes from the repository and workflow you download from. For reproducible PR checks, use the [CI workflow](ci.md) with pinned revisions.
 
-A direct install never edits your shell profile. If `xray` isn't on PATH, run `export PATH="$HOME/.local/bin:$PATH"` in your shell. For the global tool, use `export PATH="$HOME/.dotnet/tools:$PATH"`. Run `xray providers` to verify that `csharp` is listed.
+A direct install never edits your shell profile. If `xray` isn't on PATH, run `export PATH="$HOME/.local/bin:$PATH"` in your shell. Direct updates replace the managed install directory.
 
-```bash
-xray map                            # Scan this checkout and write ./xray.html
-xray map ./src                      # Scan ./src and write ./xray.html
-xray map ./src report.html          # Name the output explicitly to replace it
-xray map ./src changes.html ./base  # Compare two directories
-```
-
-The default output is protected from accidental replacement. Keep reports private because they contain source excerpts. For custom providers, use `--provider /path/to/executable` or set `XRAY_PROVIDER_DIR` to a separate directory you manage. Direct updates replace the managed install directory.
-
-## Use a NuGet package
-
-For a stable release available on NuGet.org, the install command is `dotnet tool install --global HubertRybak.Xray`. Check the [NuGet package index](https://www.nuget.org/packages?q=HubertRybak.Xray) for published versions. If the release is pending, use the direct installer or a local package.
+## Use a local NuGet feed
 
 The .NET option assembles the two private builds locally into one tool package. It uses `dotnet tool update --global`, which also handles the first install. To keep the package for repeat installations, use `--pack` on a machine with access to both repositories.
 

@@ -1,12 +1,12 @@
 # Xray Core release notes
 
-## Unreleased
+## [0.1.0](https://www.nuget.org/packages/HubertRybak.Xray/0.1.0) · 2026-12-31
 
 Xray Core now compares two source trees or saved snapshots in a single interactive report. In the [Storefront example](README.md#review-a-pricing-change), changing a discount threshold brings a quote endpoint and a desktop checkout button into the review, even though neither handler changed.
 
 ### Highlights
 
-- **Install from the command line.** The [quick start](README.md#quick-start) installs Core and the C# provider together on Linux x86-64. Choose a direct download or a .NET global tool. Run `xray map` from a checkout to create `xray.html`.
+- **Install from NuGet.** Run `dotnet tool install -g HubertRybak.Xray` with the .NET 10 SDK on Linux x86-64. One package includes Core, the offline viewer and the C# provider. Run `xray map` in a checkout to create `xray.html`.
 - **Find an operation by its public name.** Filter entry points by group or project. Select a binding to inspect its implementation and host registration, including inherited operations that share a method.
 - **Trace a choice through layers.** Scenarios can follow a supported factory predicate or let you select an implementation and construction site. The trace marks assumptions and preserves the other candidates for review.
 - **Review database changes.** Providers can group file-backed dependencies such as SQL routines, tables, and migrations. Changes follow these links back to application code.

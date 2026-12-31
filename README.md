@@ -20,15 +20,13 @@ Run Xray in your terminal or [in CI](docs/ci.md). Start at an API route, service
 
 ## Quick start
 
-Install **Xray Core and the [C# provider](https://github.com/Hubert-Rybak/xray-csharp)** together on Linux x86-64, including Ubuntu on WSL2. Sign in to [GitHub CLI](https://cli.github.com/) with `gh auth login` using an account that can read both private repositories.
+Install **Xray Core and the C# provider** together from [NuGet](https://www.nuget.org/packages/HubertRybak.Xray). Use the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) on Linux x86-64 with Bash and glibc, including Ubuntu on WSL2.
 
 ```bash
-gh api repos/Hubert-Rybak/xray-core/contents/install.sh -H Accept:application/vnd.github.raw | bash
+dotnet tool install -g HubertRybak.Xray
 ```
 
-The installer puts `xray` in `~/.local/bin` and prints a PATH command if needed. The download includes the .NET runtime and Roslyn. You can skip the compiler and SDK setup.
-
-From your C# repository, run
+Run Xray from the root of your C# repository.
 
 ```bash
 xray map
@@ -36,15 +34,7 @@ xray map
 
 Open `xray.html` in a browser. Select a route in **Overview** and follow a call in **Code map**. No server is required. To refresh the report, run `xray map . xray.html`.
 
-### Install as a .NET tool
-
-Prefer to manage Xray with the .NET 10 SDK? Choose this command in place of the direct install.
-
-```bash
-gh api repos/Hubert-Rybak/xray-core/contents/install.sh -H Accept:application/vnd.github.raw | bash -s -- --dotnet
-```
-
-The command installs or updates `HubertRybak.Xray` as a global tool. Use the same `xray map` command. See the [installation guide](docs/install.md) for a local NuGet feed, offline installs, Core alone and removal.
+If your shell cannot find `xray`, add `$HOME/.dotnet/tools` to `PATH`. See the [installation guide](docs/install.md) for updates, offline installs, direct downloads without the SDK and Core alone.
 
 ## Build from source
 
