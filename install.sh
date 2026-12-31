@@ -100,7 +100,7 @@ main() {
   trap 'rm -rf -- "$work"; if [[ -n $new ]]; then rm -rf -- "$new"; fi' EXIT
   local downloads=${offline:-"$work/downloads"} stage="$work/tool" version
   mkdir -p "$stage/providers"
-  version=0.1.0-preview
+  version=0.1.1-preview
   unpack core
   if [[ $core_only == false ]]; then unpack csharp; fi
 

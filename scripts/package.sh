@@ -9,6 +9,7 @@ toolchain=$(dirname "$(readlink -f "$(command -v blood)")")
 notices=$(mktemp -d)
 trap 'rm -rf -- "$notices"' EXIT
 mkdir -p "$notices/notices/blood"
+install -Dm 644 LICENSE "$notices/notices/xray-core/LICENSE"
 cp "$toolchain"/{LICENSE,UNICODE-LICENSE.txt,THIRD-PARTY-NOTICES.md} "$notices/notices/blood/"
 tar -czf "dist/$archive" -C build xray xray-core viewer.html \
   -C ../packaging/dotnet HubertRybak.Xray.nuspec DotnetToolSettings.xml README.md \

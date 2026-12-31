@@ -39,3 +39,7 @@ xray --help
 ```
 
 **Keep reports private.** They can include source excerpts, SQL and paths from both revisions, including files ignored by Git. Anyone with the HTML file can read it offline.
+
+## License and source
+
+[Xray Core](https://github.com/Hubert-Rybak/xray-core) and the [C# provider](https://github.com/Hubert-Rybak/xray-csharp) use the [MIT License](https://github.com/Hubert-Rybak/xray-core/blob/master/LICENSE). The license covers Xray's software, including the report viewer. Your application code retains its own license.

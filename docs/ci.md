@@ -5,11 +5,11 @@ Copy [the C# workflow](../examples/github/xray.yml) to `.github/workflows/xray.y
 ## Configure access
 
 1. Set the Actions repository variables `XRAY_CORE_REF` and `XRAY_CSHARP_REF` to full 40-character commit IDs of compatible tool revisions. Use each tool checkout's `git rev-parse HEAD` after verifying that commit is on GitHub.
-2. For private tool repositories set the secret `XRAY_READ_TOKEN` to a fine-grained token with read-only Contents access to just the two tools. Change the checkout owners when hosting elsewhere.
+2. The public Xray repositories work with the default GitHub Actions token. If you use private forks, change the checkout owners and set `XRAY_READ_TOKEN` to a fine-grained token with read-only Contents access to the two forks.
 3. Ensure the repository allows the comment job to use `pull-requests: write`. The analysis job has read-only repository access. The comment job checks out no code.
 4. Open a same-repository pull request. Download and extract the ZIP from the comment and open `xray.html` locally. GitHub requires repository access and the template expires artifacts after 14 days.
 
-Use the template where same-repository workflow authors are trusted with the read token. Fork PRs skip these jobs. Dependabot and restricted organizations may withhold secrets or comment permissions. Snapshots can include source excerpts from both revisions. Keep reports within the repository's access boundary.
+Fork PRs skip these jobs. Dependabot and restricted organizations may withhold secrets or comment permissions. Snapshots can include source excerpts from both revisions. On public repositories anyone with a GitHub account can download the artifacts. Check the scan root before enabling the workflow.
 
 ## Choose a scan root
 

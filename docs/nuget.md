@@ -14,18 +14,18 @@ Keep the versions in [package.blood](../package.blood) and the [NuGet manifest](
 
 ```bash
 ./install.sh --offline artifacts --pack feed --stable
-version=0.1.0
+version=0.1.1
 package="feed/HubertRybak.Xray.$version.nupkg"
 sha=$(sha256sum < "$package" | cut -d' ' -f1)
 unzip -l "$package"
 echo "$sha"
 ```
 
-Check the archive for unexpected files and test the tool against a sample application. The stable flag uses the manifest version. Omitting it produces the usual private preview.
+Check the archive for unexpected files, both MIT notices and the third-party notices. Test the tool against a sample application. The stable flag uses the manifest version. Omitting it produces a preview.
 
 ## Verify the exact package
 
-Both source repositories are private. Transfer only the reviewed package to a temporary branch with no common history, so the workflow needs no cross-repository token. From the Core checkout, run the following in the same shell.
+Transfer only the reviewed package to a temporary branch with no common history. The branch and verification artifact will be public. From the Core checkout, run the following in the same shell.
 
 ```bash
 branch="nuget-staging/$version"

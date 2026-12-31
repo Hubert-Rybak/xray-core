@@ -8,7 +8,7 @@
 
 [![View core and viewer test runs][tests-badge]][tests] [![Blood 0.0.28][blood-badge]][blood] [![Snapshot v1][snapshot-badge]][snapshot]
 
-[Quick start](#quick-start) · [Providers](#language-providers) · [Release notes](CHANGELOG.md)
+[Quick start](#quick-start) · [Providers](#language-providers) · [Release notes](CHANGELOG.md) · [MIT License](LICENSE)
 
 </div>
 
@@ -138,6 +138,10 @@ Run `xray providers` to list installed providers. If you have only one, Xray sel
 - [Read a report](docs/analysis.md) to interpret impact paths, project boundaries, and runtime counts.
 - [Write a provider](PROTOCOL.md) and validate its output against the [snapshot schema](schema/snapshot-v1.schema.json).
 - [Contribute to Xray](CONTRIBUTING.md) or [report an issue](https://github.com/Hubert-Rybak/xray-core/issues) with a minimal, sanitized example.
+
+## License
+
+Xray Core and the offline viewer are available under the [MIT License](LICENSE). The license covers the viewer embedded in each HTML report. Your application code retains its own license.
 
 [tests-badge]: https://img.shields.io/badge/CI-test%20runs-1f6feb.svg?logo=githubactions&logoColor=white
 [tests]: https://github.com/Hubert-Rybak/xray-core/actions/workflows/test.yml

@@ -1,5 +1,9 @@
 # Xray Core release notes
 
+## [0.1.1](https://www.nuget.org/packages/HubertRybak.Xray/0.1.1) · 2026-12-31
+
+Xray Core, the viewer and the C# provider are now available under the [MIT License](LICENSE). The NuGet package declares the license and links to the source. Generated reports include the viewer's license alongside the HTML.
+
 ## [0.1.0](https://www.nuget.org/packages/HubertRybak.Xray/0.1.0) · 2026-12-31
 
 Xray Core now compares two source trees or saved snapshots in a single interactive report. In the [Storefront example](README.md#review-a-pricing-change), changing a discount threshold brings a quote endpoint and a desktop checkout button into the review, even though neither handler changed.

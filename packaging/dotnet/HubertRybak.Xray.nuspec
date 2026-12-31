@@ -2,8 +2,11 @@
 <package>
   <metadata>
     <id>HubertRybak.Xray</id>
-    <version>0.1.0</version>
+    <version>0.1.1</version>
     <authors>Hubert Rybak</authors>
+    <license type="expression">MIT</license>
+    <projectUrl>https://github.com/Hubert-Rybak/xray-core</projectUrl>
+    <repository type="git" url="https://github.com/Hubert-Rybak/xray-core.git" />
     <title>Xray for C#</title>
     <description>Trace C# entry points, calls and decisions in an interactive offline HTML report. Compare two checkouts to see which features a change can affect. Includes Xray Core and the C# provider for Linux x64.</description>
     <tags>dotnet-tool csharp roslyn code-map dependency-injection impact-analysis</tags>

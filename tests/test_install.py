@@ -46,12 +46,15 @@ printf '{"version":1,"name":"%s","files":0,"warnings":[],"nodes":[]}' "$3" > "$2
     install('--core-only')
     assert not run(cli, 'providers')
     assert (cli.resolve().parent / 'notices/blood/LICENSE').is_file()
+    license_text = (root / 'LICENSE').read_bytes()
+    assert (cli.resolve().parent / 'notices/xray-core/LICENSE').read_bytes() == license_text
     install()
     assert run(cli, 'providers').strip() == 'csharp'
     run(cli, 'map')
     report = work / 'xray.html'
     assert report.stat().st_size > 10000
     original = report.read_bytes()
+    assert license_text in original
     assert 'exists' in run(cli, 'map', '.', ok=False)
     assert report.read_bytes() == original
     report.unlink()
@@ -82,6 +85,9 @@ printf '{"version":1,"name":"%s","files":0,"warnings":[],"nodes":[]}' "$3" > "$2
         with ZipFile(work / f'feed/HubertRybak.Xray.{version}.nupkg') as package:
             manifest = ET.fromstring(package.read('HubertRybak.Xray.nuspec'))
             assert manifest.findtext('{*}metadata/{*}version') == version
+            license_tag = manifest.find('{*}metadata/{*}license')
+            assert license_tag.get('type') == 'expression' and license_tag.text == 'MIT'
+            assert package.read('tools/net10.0/any/notices/xray-core/LICENSE') == license_text
             assert 'tools/net10.0/any/notices/blood/LICENSE' in package.namelist()
             assert 'dotnet tool install --global HubertRybak.Xray' in package.read('README.md').decode()
 

@@ -5,7 +5,7 @@ The [NuGet package](https://www.nuget.org/packages/HubertRybak.Xray) includes th
 | Choose | Requirements | Command location |
 | --- | --- | --- |
 | .NET global tool | Linux x86-64, Bash, glibc and the .NET 10 SDK | `~/.dotnet/tools/xray` |
-| Direct install from GitHub Actions | Same platform, standard .NET [native dependencies](https://learn.microsoft.com/dotnet/core/install/linux-ubuntu#dependencies) and repository access | `~/.local/bin/xray` |
+| Direct install from GitHub Actions | Same platform, standard .NET [native dependencies](https://learn.microsoft.com/dotnet/core/install/linux-ubuntu#dependencies) and GitHub CLI | `~/.local/bin/xray` |
 
 Ubuntu 24.04 on x64, including WSL2, is the CI target. The prebuilt binaries do not support native Windows, macOS, ARM or Alpine Linux. The direct install includes the .NET runtime. Recording runtime observations still requires the tools to build and run your own application.
 
@@ -28,11 +28,11 @@ xray map ./src changes.html ./base  # Compare two directories
 
 The default output is protected from accidental replacement. Keep reports private because they contain source excerpts. For custom providers, use `--provider /path/to/executable` or set `XRAY_PROVIDER_DIR` to a separate directory you manage.
 
-## Install from private GitHub repositories
+## Install from GitHub Actions
 
 Use the direct installer to scan without the SDK or to try the latest changes on `master`.
 
-Sign in with [GitHub CLI](https://cli.github.com/) using `gh auth login`. Your account needs to read repository contents and Actions artifacts in `Hubert-Rybak/xray-core` and `Hubert-Rybak/xray-csharp`. To review the [installer](../install.sh) before running it, save it in an empty directory.
+GitHub requires sign-in for Actions artifact downloads. Sign in with [GitHub CLI](https://cli.github.com/) using `gh auth login`. To review the [installer](../install.sh) before running it, save it in an empty directory.
 
 ```bash
 gh api repos/Hubert-Rybak/xray-core/contents/install.sh -H Accept:application/vnd.github.raw > install.sh
@@ -54,7 +54,7 @@ A direct install never edits your shell profile. If `xray` isn't on PATH, run `e
 
 ## Use a local NuGet feed
 
-The .NET option assembles the two private builds locally into one tool package. It uses `dotnet tool update --global`, which also handles the first install. To keep the package for repeat installations, use `--pack` on a machine with access to both repositories.
+The .NET option assembles the two CI builds locally into one tool package. It uses `dotnet tool update --global`, which also handles the first install. To keep the package for repeat installations, use `--pack` on a machine with access to GitHub Actions.
 
 ```bash
 bash install.sh --pack ./feed

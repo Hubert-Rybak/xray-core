@@ -13,6 +13,8 @@ def inline_svg(filename):
 
 
 shell = (viewer / 'shell.html').read_text()
+notice = "<!--\nXray viewer software only. Embedded application data retains its own license.\n\n" + (root / 'LICENSE').read_text() + "-->"
+shell = shell.replace('<!--XRAY_VIEWER_LICENSE-->', notice)
 scripts = '\n'.join((viewer / (name + '.js')).read_text()
                     for name in ['app', 'flow', 'overview', 'evidence', 'architecture', 'catalog', 'details', 'impact', 'dispatch', 'scenario', 'events'])
 Path(sys.argv[1]).write_text(shell.replace('<!--XRAY_ICON-->', inline_svg('xray.svg'))

@@ -20,6 +20,7 @@ done
 
 cd "$root"
 mkdir -p build/providers
+install -Dm 644 LICENSE build/notices/xray-core/LICENSE
 blood build --release -o build/xray-core
 python3 scripts/bundle.py build/viewer.html
 install -m 755 scripts/xray build/xray

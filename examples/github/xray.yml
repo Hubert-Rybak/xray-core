@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   map:
-    # Private tool access is configured for trusted, same-repository branches.
+    # Keep application source reports within the originating repository.
     if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -39,14 +39,14 @@ jobs:
         with:
           repository: Hubert-Rybak/xray-core
           ref: ${{ vars.XRAY_CORE_REF }}
-          token: ${{ secrets.XRAY_READ_TOKEN }}
+          token: ${{ secrets.XRAY_READ_TOKEN || github.token }}
           path: xray-core
           persist-credentials: false
       - uses: actions/checkout@v6
         with:
           repository: Hubert-Rybak/xray-csharp
           ref: ${{ vars.XRAY_CSHARP_REF }}
-          token: ${{ secrets.XRAY_READ_TOKEN }}
+          token: ${{ secrets.XRAY_READ_TOKEN || github.token }}
           path: xray-csharp
           persist-credentials: false
       - uses: actions/setup-dotnet@v5
